@@ -2,6 +2,12 @@
 
 由 `cargo xtask version` 從 `.changeset/` 的檔案產生；英文版是 [CHANGELOG.md](CHANGELOG.md)。
 
+## 0.14.0 (2026-12-15)
+
+### 新功能
+
+- Linux：可掛載 SMB、NFS、FTP、AFP、SFTP 與 WebDAV 分享，從側邊欄瀏覽區域網路伺服器與分享，並顯示每個掛載的協定
+
 ## 0.13.1 (2026-12-15)
 
 ### 修正
