@@ -1,0 +1,183 @@
+# Builds Linux packages for x86_64 and aarch64 and publishes them as a GitHub Release with no
+# Windows files, on demand from the Actions tab. Fork-friendly: it needs no release signing
+# secret and does not run release.yml or touch Windows builds.
+#
+# Run workflow -> release-linux, pick the channel (rc/stable/nightly) and optionally the RC
+# number. The version follows `cargo xtask release-version` (a minor changeset here gives
+# 0.14.0-rc.1). Assets: .tar.gz, .deb, .rpm, .pkg.tar.zst, their .sha256 files, install.sh,
+# THIRD_PARTY_LICENSES.md and the release notes. The release is created at the dispatched
+# commit; rc and nightly releases are marked prerelease.
+#
+# Notes:
+# - stable needs the changesets consumed first (`cargo xtask version`) or the build stops.
+# - No .minisig signatures (those need MINISIGN_SECRET_KEY, Arke's own update key). Packages
+#   install normally; Arke's self-updater refuses unsigned releases.
+# - Builds run in AlmaLinux 9 (glibc 2.34 baseline), like release.yml.
+name: release-linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        options: [rc, stable, nightly]
+        default: rc
+      number:
+        description: "RC number (empty: next after existing v*-rc.* tags)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux-x86_64:
+    runs-on: ubuntu-24.04
+    container: almalinux:9
+    env:
+      ARKE_UNPORTED: "1"
+      ARKE_REQUIRE_PACKAGES: "1"
+    steps:
+      # Before the checkout, so it is a git checkout: xtask reads the commit and the tags.
+      - name: git
+        run: dnf -y install git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Prebuilt cargo-about for both architectures; build-from-source.sh skips installing it
+      # when it is already on PATH.
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-about
+      - name: build packages
+        shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_NUMBER: ${{ inputs.number }}
+        run: |
+          args=(--channel "$INPUT_CHANNEL" --arch x86_64)
+          if [ -n "$INPUT_NUMBER" ]; then args+=(--number "$INPUT_NUMBER"); fi
+          bash packaging/linux/build-from-source.sh "${args[@]}"
+      - name: glibc baseline
+        shell: bash
+        run: |
+          need=$(objdump -T target/dist/x86_64-unknown-linux-gnu/release/arke |
+            grep -o 'GLIBC_[0-9][0-9.]*' | sort -uV | tail -n 1)
+          echo "the program needs $need"
+          if [ "$(printf '%s\nGLIBC_2.34\n' "$need" | sort -V | tail -n 1)" != GLIBC_2.34 ]; then
+            echo "::error::the program needs $need, newer than AlmaLinux 9's GLIBC_2.34"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  build-linux-aarch64:
+    runs-on: ubuntu-24.04-arm
+    container: almalinux:9
+    env:
+      ARKE_UNPORTED: "1"
+      ARKE_REQUIRE_PACKAGES: "1"
+    steps:
+      - name: git
+        run: dnf -y install git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-about
+      - name: build packages
+        shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_NUMBER: ${{ inputs.number }}
+        run: |
+          args=(--channel "$INPUT_CHANNEL" --arch aarch64)
+          if [ -n "$INPUT_NUMBER" ]; then args+=(--number "$INPUT_NUMBER"); fi
+          bash packaging/linux/build-from-source.sh "${args[@]}"
+      - name: glibc baseline
+        shell: bash
+        run: |
+          need=$(objdump -T target/dist/aarch64-unknown-linux-gnu/release/arke |
+            grep -o 'GLIBC_[0-9][0-9.]*' | sort -uV | tail -n 1)
+          echo "the program needs $need"
+          if [ "$(printf '%s\nGLIBC_2.34\n' "$need" | sort -V | tail -n 1)" != GLIBC_2.34 ]; then
+            echo "::error::the program needs $need, newer than AlmaLinux 9's GLIBC_2.34"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-aarch64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [build-linux-x86_64, build-linux-aarch64]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux-x86_64
+          path: artifacts/x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux-aarch64
+          path: artifacts/aarch64
+      - name: collect dist and check versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
+          x86=(artifacts/x86_64/arke-*-linux-x86_64.*)
+          arm=(artifacts/aarch64/arke-*-linux-aarch64.*)
+          if [ "${#x86[@]}" -eq 0 ] || [ "${#arm[@]}" -eq 0 ]; then
+            echo "::error::missing Linux packages in the artifacts"
+            exit 1
+          fi
+          cp "${x86[@]}" "${arm[@]}" dist/
+          cp artifacts/x86_64/install.sh artifacts/x86_64/install.sh.sha256 \
+            artifacts/x86_64/THIRD_PARTY_LICENSES.md artifacts/x86_64/arke-*.md dist/
+          x86_tar=(dist/arke-*-linux-x86_64.tar.gz)
+          arm_tar=(dist/arke-*-linux-aarch64.tar.gz)
+          version=${x86_tar[0]#dist/arke-}
+          version=${version%-linux-x86_64.tar.gz}
+          arm_version=${arm_tar[0]#dist/arke-}
+          arm_version=${arm_version%-linux-aarch64.tar.gz}
+          if [ "$version" != "$arm_version" ]; then
+            echo "::error::x86_64 built $version but aarch64 built $arm_version"
+            exit 1
+          fi
+          echo "version: $version"
+          echo "ARKE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARKE_TAG=v$version" >> "$GITHUB_ENV"
+      - name: publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          flags=(--title "Arke $ARKE_VERSION (Linux)")
+          if [ "$CHANNEL" != "stable" ]; then
+            flags+=(--prerelease)
+          fi
+          if gh release view "$ARKE_TAG" >/dev/null 2>&1; then
+            echo "release $ARKE_TAG already exists; replacing its assets"
+            gh release upload "$ARKE_TAG" dist/* --clobber
+          else
+            gh release create "$ARKE_TAG" dist/* "${flags[@]}" \
+              --notes-file "dist/arke-$ARKE_VERSION.md" \
+              --target "$GITHUB_SHA"
+          fi
+          echo "published $ARKE_TAG"
