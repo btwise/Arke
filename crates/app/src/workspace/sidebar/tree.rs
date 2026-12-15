@@ -339,6 +339,7 @@ impl Sidebar {
         path: &Path,
         label: String,
         space: Option<DriveSpace>,
+        protocol: Option<&'static str>,
         icon: TreeIcon,
         depth: usize,
         parent: Option<&SharedString>,
@@ -449,7 +450,7 @@ impl Sidebar {
                 })
                 .child(match renaming {
                     Some(input) => crate::place_names::rename_box(input),
-                    None => tree_label(label, space).into_any_element(),
+                    None => tree_label(label, space, protocol).into_any_element(),
                 })
                 // A favorite's own row takes drops where it is drawn in the list
                 // (`Self::pin_list_row`), which knows its place there.
@@ -570,6 +571,7 @@ impl Sidebar {
                         child,
                         child_name(child),
                         None,
+                        None,
                         TreeIcon::Folder,
                         depth + 1,
                         Some(&key),
@@ -626,7 +628,7 @@ impl Sidebar {
             .child(path_icon(path, theme::icon()))
             .child(match renaming {
                 Some(input) => crate::place_names::rename_box(input),
-                None => tree_label(label, None).into_any_element(),
+                None => tree_label(label, None, None).into_any_element(),
             })
             .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
                 // One open per click, however many clicks: a double-click doesn't open it twice.
@@ -845,10 +847,12 @@ impl Sidebar {
             (shares, remotes)
         };
         for (share, label) in shares {
+            let protocol = net_protocol_tag(&share);
             self.render_tree(
                 &share,
                 label,
                 None,
+                protocol,
                 TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
@@ -859,10 +863,12 @@ impl Sidebar {
             );
         }
         for (url, label) in remotes {
+            let protocol = net_protocol_tag(&url);
             self.render_tree(
                 &url,
                 label,
                 None,
+                protocol,
                 TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
@@ -904,10 +910,17 @@ impl Sidebar {
             &SettingsStore::global(cx).read(cx).settings.place_names,
             place,
         );
+        // A mounted network drive wears its protocol ("FTP", "NFS", ...) after its name, so
+        // connections to one server are told apart before clicking or disconnecting.
+        let protocol = match place.kind {
+            PlaceKind::Drive { remote: true, .. } => net_protocol_tag(&place.path),
+            _ => None,
+        };
         self.render_tree(
             &place.path,
             label,
             space,
+            protocol,
             TreeIcon::Place(icon),
             0,
             None,
@@ -917,6 +930,17 @@ impl Sidebar {
             cx,
         );
     }
+}
+
+/// The short protocol tag of a mounted network location, on platforms that have one.
+#[cfg(target_os = "linux")]
+fn net_protocol_tag(path: &Path) -> Option<&'static str> {
+    arke_platform::linux::net::protocol_tag(path)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn net_protocol_tag(_path: &Path) -> Option<&'static str> {
+    None
 }
 
 /// Whether `dir` has at least one non-hidden subfolder. Stops at the first one.
@@ -1404,10 +1428,30 @@ impl Sidebar {
 /// the bar hangs just under it: with the name and the bar centered together, the name sat above
 /// the icon's middle and the drives looked out of step with the folders above them. The line is
 /// the tight one, so the bar sits close under the name, and the bar is a hairline (2 px).
-fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
+/// A mounted network location's protocol after its name ("FTP", "NFS", ...): a small muted tag
+/// so connections to one server are told apart at a glance.
+fn protocol_badge(tag: &'static str) -> gpui::Div {
+    div()
+        .flex_none()
+        .px(theme::s_4())
+        .py(theme::s_2())
+        .rounded(theme::r_4())
+        .bg(theme::wash_strong())
+        .text_size(theme::fs_11())
+        .text_color(theme::text_muted())
+        .line_height(relative(theme::LH_TIGHT))
+        .child(tag)
+}
+
+fn tree_label(
+    label: String,
+    space: Option<DriveSpace>,
+    protocol: Option<&'static str>,
+) -> impl IntoElement {
     let Some(space) = space else {
-        // Most rows are folders: one text box, as before. A drive keeps its letter in view.
-        if crate::place_names::letter_suffix(&label).is_none() {
+        // Most rows are folders: one text box, as before. A drive keeps its letter in view,
+        // and a network mount its protocol tag.
+        if crate::place_names::letter_suffix(&label).is_none() && protocol.is_none() {
             return div()
                 .flex_1()
                 .min_w_0()
@@ -1420,7 +1464,10 @@ fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
             .min_w_0()
             .pl(theme::s_4())
             .flex()
-            .child(crate::place_names::drive_name(label));
+            .items_center()
+            .gap(theme::s_4())
+            .child(crate::place_names::drive_name(label).flex_1())
+            .children(protocol.map(protocol_badge));
     };
     div()
         .flex_1()
@@ -1432,6 +1479,7 @@ fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
         .items_center()
         .gap(theme::s_8())
         .child(crate::place_names::drive_name(label).flex_1())
+        .children(protocol.map(protocol_badge))
         .child(
             div()
                 .flex_none()

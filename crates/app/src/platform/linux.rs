@@ -9,6 +9,7 @@ mod file_ops;
 pub(crate) mod http;
 mod icons;
 mod instance;
+pub(crate) mod net_browse;
 pub(crate) mod shell;
 pub(crate) mod sys;
 pub(crate) mod takeover;

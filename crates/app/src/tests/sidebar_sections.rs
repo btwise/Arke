@@ -215,15 +215,23 @@ fn network_collapses_to_its_heading(cx: &mut TestAppContext) {
     );
     assert!(drawn(cx, &share));
 
-    let at = bounds(cx, "network-header").center();
-
+    // On Linux the heading itself opens the network browser; its chevron is what collapses the
+    // group (the "+" button beside it still adds a location).
+    let at = if cfg!(target_os = "linux") {
+        bounds(cx, "network-header-chevron").center()
+    } else {
+        bounds(cx, "network-header").center()
+    };
     click(cx, at);
     assert!(collapsed(cx, SidebarSection::Network));
     assert!(!drawn(cx, &share), "the shares are hidden");
     assert!(drawn(cx, "network-header"), "the heading stays");
 
-    let at = bounds(cx, "network-header").center();
-
+    let at = if cfg!(target_os = "linux") {
+        bounds(cx, "network-header-chevron").center()
+    } else {
+        bounds(cx, "network-header").center()
+    };
     click(cx, at);
     assert!(!collapsed(cx, SidebarSection::Network));
     assert!(drawn(cx, &share));
@@ -237,7 +245,12 @@ fn sections_collapse_independently(cx: &mut TestAppContext) {
     refresh(cx);
     let at = bounds(cx, "this-pc-header").center();
     click(cx, at);
-    let at = bounds(cx, "network-header").center();
+    // Linux's Network heading opens the browser; the chevron collapses its group.
+    let at = if cfg!(target_os = "linux") {
+        bounds(cx, "network-header-chevron").center()
+    } else {
+        bounds(cx, "network-header").center()
+    };
     click(cx, at);
     assert_eq!(
         current(cx).collapsed_sections,

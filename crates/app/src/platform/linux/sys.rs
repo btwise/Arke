@@ -8,6 +8,8 @@ pub(crate) use super::super::unported::sys::*;
 use crate::shell::WindowRef;
 pub(crate) use arke_platform::linux::gvfs_devices::Gvfs as SystemPortable;
 pub(crate) use arke_platform::linux::locale::{system_display_locale, ui_locale, user_locale_name};
+/// Network reachability and share listing: the Linux probe instead of the "unknown" stand-in.
+pub(crate) use arke_platform::linux::net::LinuxNetProbe as SystemNetProbe;
 /// Remembered passwords: the desktop's keyring (Secret Service).
 pub(crate) use arke_platform::linux::secrets::SecretService as SystemSecrets;
 /// Closes the descriptor of a ring of frames a video host handed over (`video_host.rs`).

@@ -476,6 +476,42 @@ impl Shell for SystemShell {
         let home = arke_platform::paths::home();
         let mut places = folder_places(&home);
         places.extend(drive_places(&mounts::mounts(), &home));
+        // Network shares mounted through GVfs (by this dialog or the desktop) appear here as
+        // remote drives, the way mapped drives do in This PC on Windows. Skip paths already listed
+        // from mountinfo, so a share mounted both ways shows only once.
+        let listed: Vec<_> = places.iter().map(|p| p.path.clone()).collect();
+        for (path, label) in arke_platform::linux::gvfs_devices::network_mounts() {
+            if !listed.contains(&path) {
+                places.push(Place {
+                    label,
+                    path,
+                    kind: PlaceKind::Drive {
+                        remote: true,
+                        space: None,
+                    },
+                });
+            }
+        }
+        // Kernel CIFS/NFS mounts (the fallbacks when a GVfs backend cannot serve a server) live
+        // in Arke's runtime directory, which `Mount::is_listed` deliberately leaves out. Add
+        // them so such a location is as visible as any other remote drive.
+        if let Some(root) = arke_platform::linux::net::kernel_mount_root() {
+            for mount in mounts::mounts() {
+                if (mount.fs_type.starts_with("cifs") || mount.fs_type.starts_with("nfs"))
+                    && mount.point.starts_with(&root)
+                    && !listed.contains(&mount.point)
+                {
+                    places.push(Place {
+                        label: mount.source.clone(),
+                        path: mount.point,
+                        kind: PlaceKind::Drive {
+                            remote: true,
+                            space: None,
+                        },
+                    });
+                }
+            }
+        }
         places
     }
 
@@ -1164,6 +1200,27 @@ impl Shell for SystemShell {
     /// What the dock and the application menu know Arke's windows by.
     fn taskbar_app_id(&self) -> Option<String> {
         Some(desktop_entry::APP_ID.to_owned())
+    }
+
+    /// Network probing: reachability and share listing for Linux (the desktop's GVfs mounts,
+    /// `smbclient` for share lists). Replaces the "unknown" stand-in from `unported`.
+    fn net_probe(&self) -> Option<std::sync::Arc<dyn arke_core::net::NetProbe>> {
+        Some(std::sync::Arc::new(
+            arke_platform::linux::net::LinuxNetProbe,
+        ))
+    }
+
+    /// Mounts an SMB/SFTP/WebDAV share the Linux desktop way (GVfs over D-Bus), with no drive
+    /// letter. Background thread; the password is used for this one call only.
+    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<(), ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        Ok(arke_platform::linux::net::connect(request)?)
+    }
+
+    /// Unmounts a GVfs-mounted network location. Background thread.
+    fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        Ok(arke_platform::linux::net::disconnect(drive)?)
     }
 }
 

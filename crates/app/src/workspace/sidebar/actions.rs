@@ -274,17 +274,22 @@ impl Workspace {
                 });
             }
             SidebarAction::MapDrive => {
-                // Free drive letters (D to Z), derived from the drives already listed instead of asking the system.
-                let used: Vec<char> = self
-                    .active_view()
-                    .read(cx)
-                    .places
-                    .iter()
-                    .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
-                    .filter_map(|p| p.path.to_string_lossy().chars().next())
-                    .map(|c| c.to_ascii_uppercase())
-                    .collect();
-                let letters = ('D'..='Z').filter(|c| !used.contains(c)).collect();
+                // Windows maps a share to a free drive letter (D to Z), derived from the drives
+                // already listed. Linux mounts as a path with no letter, so pass none.
+                let letters = if cfg!(windows) {
+                    let used: Vec<char> = self
+                        .active_view()
+                        .read(cx)
+                        .places
+                        .iter()
+                        .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
+                        .filter_map(|p| p.path.to_string_lossy().chars().next())
+                        .map(|c| c.to_ascii_uppercase())
+                        .collect();
+                    ('D'..='Z').filter(|c| !used.contains(c)).collect()
+                } else {
+                    Vec::new()
+                };
                 self.open_net_dialog(
                     crate::net_dialog::NetDialogKind::Map { letters },
                     None,

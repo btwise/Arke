@@ -202,13 +202,28 @@ impl Workspace {
                 );
             }
             NetDialogEvent::UseSystemDialog => self.system_drive_dialog(true, window, cx),
-            NetDialogEvent::Connected => {
-                // Reload the sidebar drives and reopen the path in the tab that asked to log in.
+            NetDialogEvent::Connected(target) => {
+                // Reload the sidebar drives and open the location: in the tab that asked to sign
+                // in, or in the active tab when the dialog was opened on its own (the sidebar's
+                // "+"). On Linux the share is mounted as a path, so the URI must be turned into
+                // that mount point first.
                 self.reload_all_places(cx);
+                #[cfg(target_os = "linux")]
+                let target = arke_platform::linux::net::mounted_point(target)
+                    .unwrap_or_else(|| target.clone());
                 if let Some((view, path)) = slot.after {
+                    #[cfg(target_os = "linux")]
+                    let path = arke_platform::linux::net::mounted_point(&path).unwrap_or(path);
                     view.update(cx, |v, cx| {
                         v.navigate(path, arke_core::NavKind::New, cx);
                     });
+                } else {
+                    #[cfg(target_os = "linux")]
+                    self.active_view().update(cx, |v, cx| {
+                        v.navigate(target, arke_core::NavKind::New, cx);
+                    });
+                    #[cfg(not(target_os = "linux"))]
+                    let _ = target;
                 }
             }
             NetDialogEvent::RemoteConnected { place, save } => {

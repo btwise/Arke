@@ -1061,3 +1061,17 @@ io.net_down:
   fr: "Impossible d'atteindre %{server} (il est peut-être éteint, ou le réseau ou le VPN est coupé)"
   ko: "%{server}에 연결할 수 없습니다(전원이 꺼져 있거나 네트워크 또는 VPN이 중단되었을 수 있습니다)"
   th: "เข้าถึง %{server} ไม่ได้ (อาจปิดอยู่ หรือเครือข่ายหรือ VPN ใช้งานไม่ได้)"
+
+# Linux's network browser root (the sidebar's Network heading).
+path.network:
+  en: Network
+  zh-CN: 网络
+  zh-TW: 網路
+  de: Network
+  es: Network
+  pt-BR: Network
+  ja: Network
+  ru: Network
+  fr: Network
+  ko: Network
+  th: Network

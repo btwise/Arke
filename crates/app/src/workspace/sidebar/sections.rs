@@ -42,9 +42,15 @@ impl Sidebar {
     }
 
     /// A section's heading. A click collapses the section to it or expands it again
-    /// (remembered), like File Explorer's groups. The chevron at its right shows on hover, and
-    /// always while collapsed so the section doesn't seem to be gone. `buttons` sit before the
-    /// chevron and keep their clicks to themselves. Callers add the drops the heading takes.
+    /// (remembered), like File Explorer's groups. On Linux the Network heading opens the network
+    /// browser instead, and its chevron keeps collapsing. The chevron at its right shows on
+    /// hover, and always while collapsed so the section doesn't seem to be gone. `buttons` sit
+    /// before the chevron and keep their clicks to themselves. Callers add the drops the heading
+    /// takes.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one heading: chevron, buttons, keyboard row, click and right-click handlers"
+    )]
     pub(super) fn section_header(
         &self,
         section: SidebarSection,
@@ -104,15 +110,29 @@ impl Sidebar {
                     .child(section_label(id, section_icon(section), title))
                     .child(
                         div()
+                            .id(format!("{id}-chevron"))
+                            .debug_selector(move || format!("{id}-chevron"))
                             .h(theme::h_row_side())
                             .ml(-theme::s_4())
                             .flex()
                             .flex_none()
                             .items_center()
-                            .when(!collapsed, |d| {
-                                d.invisible().group_hover(id, gpui::Styled::visible)
-                            })
-                            .child(glyph),
+                            // Linux's Network heading opens the browser, so its chevron stays
+                            // visible to show the group can still be collapsed by itself.
+                            .when(
+                                !(collapsed
+                                    || (cfg!(target_os = "linux")
+                                        && section == SidebarSection::Network)),
+                                |d| d.invisible().group_hover(id, gpui::Styled::visible),
+                            )
+                            .child(glyph)
+                            // The heading's click belongs to the section itself on Linux's
+                            // Network (it opens the network browser), so the chevron keeps
+                            // collapsing to itself and takes its click alone.
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.toggle_section(section, cx);
+                            })),
                     ),
             )
             .when(!buttons.is_empty(), |d| {
@@ -125,8 +145,18 @@ impl Sidebar {
                         .children(buttons),
                 )
             })
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.toggle_section(section, cx);
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                // Linux has no drive letters, so the Network heading itself is a place to open:
+                // the network browser lists the servers, then a server's shares. Elsewhere (and
+                // on Windows) a heading's click only collapses or expands its group.
+                if cfg!(target_os = "linux") && section == SidebarSection::Network {
+                    cx.emit(SidebarEvent::Open {
+                        path: std::path::PathBuf::from(arke_core::net::NET_ROOT),
+                        modifiers: e.modifiers(),
+                    });
+                } else {
+                    this.toggle_section(section, cx);
+                }
             }))
             // Hide it, move it among the sections, or bring back a hidden one (#323, #387,
             // #465), as a right click elsewhere on the sidebar does.

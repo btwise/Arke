@@ -39,6 +39,11 @@ use crate::sort::SortSpec;
 /// Request generation; bumped by every navigation so stale results can be dropped.
 pub type Gen = u64;
 
+#[cfg(target_os = "linux")]
+fn unsupported(message: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Unsupported, message)
+}
+
 /// Options for [`DirService::navigate`].
 #[derive(Clone, Copy, Debug)]
 pub struct ListOptions {
@@ -475,6 +480,13 @@ impl Job {
     /// list; the bool says so). On failure reports it (or that `path` is a file) and returns
     /// `None`.
     fn open_listing(&self, path: &Path, network: bool) -> Option<(crate::fs::DirIter, bool)> {
+        // Linux's network browser is a virtual folder: `network://` lists the servers found on
+        // the network, `network://server` that server's shares. Both come from the probe, and
+        // the `true` below tells the listing not to watch them (there is no directory to watch).
+        #[cfg(target_os = "linux")]
+        if let Some(target) = crate::net::network_target(path) {
+            return self.network_listing(path, target, network);
+        }
         let server = self.probe.as_ref().zip(crate::net::share_server(path));
         let listed = match server {
             Some((probe, server)) => probe.shares(server).map(|shares| -> crate::fs::DirIter {
@@ -492,6 +504,39 @@ impl Job {
                 } else {
                     self.fail(path.to_path_buf(), error, kind);
                 }
+                None
+            }
+        }
+    }
+
+    /// Lists one of Linux's virtual network folders through the probe. `Some` when it worked;
+    /// a failure is reported like any other folder's and returns `None`.
+    #[cfg(target_os = "linux")]
+    fn network_listing(
+        &self,
+        path: &Path,
+        target: crate::net::NetworkTarget,
+        network: bool,
+    ) -> Option<(crate::fs::DirIter, bool)> {
+        use crate::net::{NetworkTarget, dir_entries, share_entries};
+        let probe = self.probe.as_deref();
+        let result: std::io::Result<Vec<Entry>> = match target {
+            NetworkTarget::Servers => probe.map_or_else(
+                || Err(unsupported("no network probe")),
+                |p| p.servers().map(|names| dir_entries(&names)),
+            ),
+            NetworkTarget::Shares(server) => probe.map_or_else(
+                || Err(unsupported("no network probe")),
+                |p| p.shares(&server).map(|shares| share_entries(&shares)),
+            ),
+            // The navigation layer mounts these before a listing is ever asked for.
+            NetworkTarget::Share { .. } => Err(unsupported("not a folder")),
+        };
+        match result {
+            Ok(entries) => Some((Box::new(entries.into_iter().map(Ok)), true)),
+            Err(err) => {
+                let (error, kind) = crate::net::describe(&err, network);
+                self.fail(path.to_path_buf(), error, kind);
                 None
             }
         }

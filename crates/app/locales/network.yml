@@ -700,3 +700,152 @@ net.insecure_allow:
   fr: "Autoriser pour cet emplacement"
   ko: "이 위치에 허용"
   th: "อนุญาตสำหรับตำแหน่งนี้"
+
+# Linux wording: shares are mounted as paths (no drive letters), and the desktop's keyring
+# remembers credentials. `net_dialog.rs` picks these keys on Linux.
+net.map_intro_linux:
+  en: "Add a shared folder to this computer"
+  zh-CN: "将共享文件夹添加到此电脑"
+  zh-TW: "將共用資料夾加入這部電腦"
+  de: "Add a shared folder to this computer"
+  es: "Add a shared folder to this computer"
+  pt-BR: "Add a shared folder to this computer"
+  ja: "Add a shared folder to this computer"
+  ru: "Add a shared folder to this computer"
+  fr: "Add a shared folder to this computer"
+  ko: "Add a shared folder to this computer"
+  th: "Add a shared folder to this computer"
+net.add_title_linux:
+  en: Add network location
+  zh-CN: 添加网络位置
+  zh-TW: 新增網路位置
+  de: Add network location
+  es: Add network location
+  pt-BR: Add network location
+  ja: Add network location
+  ru: Add network location
+  fr: Add network location
+  ko: Add network location
+  th: Add network location
+net.remember_linux:
+  en: "Remember my credentials (kept by the desktop keyring)"
+  zh-CN: "记住我的凭据（由桌面钥匙串保存）"
+  zh-TW: "記住我的認證（由桌面鑰匙圈保存）"
+  de: "Remember my credentials (kept by the desktop keyring)"
+  es: "Remember my credentials (kept by the desktop keyring)"
+  pt-BR: "Remember my credentials (kept by the desktop keyring)"
+  ja: "Remember my credentials (kept by the desktop keyring)"
+  ru: "Remember my credentials (kept by the desktop keyring)"
+  fr: "Remember my credentials (kept by the desktop keyring)"
+  ko: "Remember my credentials (kept by the desktop keyring)"
+  th: "Remember my credentials (kept by the desktop keyring)"
+net.need_folder_linux:
+  en: 'Enter a network location, like smb://server/share or nfs://server/export'
+  zh-CN: '请输入网络位置，例如 smb://server/share 或 nfs://server/export'
+  zh-TW: '請輸入網路位置，例如 smb://server/share 或 nfs://server/export'
+  de: 'Enter a network location, like smb://server/share or nfs://server/export'
+  es: 'Enter a network location, like smb://server/share or nfs://server/export'
+  pt-BR: 'Enter a network location, like smb://server/share or nfs://server/export'
+  ja: 'Enter a network location, like smb://server/share or nfs://server/export'
+  ru: 'Enter a network location, like smb://server/share or nfs://server/export'
+  fr: 'Enter a network location, like smb://server/share or nfs://server/export'
+  ko: 'Enter a network location, like smb://server/share or nfs://server/export'
+  th: 'Enter a network location, like smb://server/share or nfs://server/export'
+net.folder_linux:
+  en: Location
+  zh-CN: 位置
+  zh-TW: 位置
+  de: Location
+  es: Location
+  pt-BR: Location
+  ja: Location
+  ru: Location
+  fr: Location
+  ko: Location
+  th: Location
+net.mounting:
+  en: "Connecting to %{name}…"
+  zh-CN: "正在连接 %{name}…"
+  zh-TW: "正在連線到 %{name}…"
+  de: "Connecting to %{name}…"
+  es: "Connecting to %{name}…"
+  pt-BR: "Connecting to %{name}…"
+  ja: "Connecting to %{name}…"
+  ru: "Connecting to %{name}…"
+  fr: "Connecting to %{name}…"
+  ko: "Connecting to %{name}…"
+  th: "Connecting to %{name}…"
+net.proto_nfs:
+  en: "NFS"
+  zh-CN: "NFS"
+  zh-TW: "NFS"
+  de: "NFS"
+  es: "NFS"
+  pt-BR: "NFS"
+  ja: "NFS"
+  ru: "NFS"
+  fr: "NFS"
+  ko: "NFS"
+  th: "NFS"
+net.proto_ftp:
+  en: "FTP"
+  zh-CN: "FTP"
+  zh-TW: "FTP"
+  de: "FTP"
+  es: "FTP"
+  pt-BR: "FTP"
+  ja: "FTP"
+  ru: "FTP"
+  fr: "FTP"
+  ko: "FTP"
+  th: "FTP"
+net.proto_afp:
+  en: "AFP"
+  zh-CN: "AFP"
+  zh-TW: "AFP"
+  de: "AFP"
+  es: "AFP"
+  pt-BR: "AFP"
+  ja: "AFP"
+  ru: "AFP"
+  fr: "AFP"
+  ko: "AFP"
+  th: "AFP"
+net.user_optional_linux:
+  en: 'User name (optional)'
+  zh-CN: '用户名（可选）'
+  zh-TW: '使用者名稱（選填）'
+  de: 'User name (optional)'
+  es: 'User name (optional)'
+  pt-BR: 'User name (optional)'
+  ja: 'User name (optional)'
+  ru: 'User name (optional)'
+  fr: 'User name (optional)'
+  ko: 'User name (optional)'
+  th: 'User name (optional)'
+
+net.nfs_intro_linux:
+  en: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  zh-CN: 'NFS 使用服务器端的 Unix 权限，不需要用户名和密码'
+  zh-TW: 'NFS 使用伺服器端的 Unix 權限，不需要使用者名稱與密碼'
+  de: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  es: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  pt-BR: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  ja: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  ru: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  fr: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  ko: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+  th: 'NFS uses the server-side Unix permissions; no user name or password is needed'
+
+net.nfs_denied:
+  en: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  zh-CN: 'NFS 服务器拒绝了连接：请在 NAS 的 NFS 共享设置中允许本机 IP（或所有主机）并重新应用导出；安装 nfs-common 后程序还会自动改用内核 NFS 挂载。'
+  zh-TW: 'NFS 伺服器拒絕連線：請在 NAS 的 NFS 共用設定中允許本機 IP（或所有主機）並重新套用匯出；安裝 nfs-common 後程式也會自動改用核心 NFS 掛載。'
+  de: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  es: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  pt-BR: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  ja: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  ru: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  fr: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  ko: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+  th: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'

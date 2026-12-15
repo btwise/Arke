@@ -28,6 +28,23 @@ use crate::DriveEvent;
 /// The mount types of gvfs that are phones and cameras.
 const TYPES: [&str; 2] = ["mtp", "gphoto2"];
 
+/// The mount types of gvfs that are network shares. Listed in the sidebar as remote drives.
+/// These are the `Type=` values from `/usr/share/gvfs/mounts/*.mount`, not the URI schemes.
+const NETWORK_TYPES: [&str; 12] = [
+    "smb-share",
+    "sftp",
+    "dav",
+    "davs",
+    "dav+sd",
+    "davs+sd",
+    "ftp",
+    "ftps",
+    "ftpis",
+    "afp-server",
+    "afp-volume",
+    "nfs",
+];
+
 /// The devices gvfs has mounted, read from its folder.
 pub struct Gvfs {
     /// Where `gvfsd-fuse` shows the mounts.
@@ -168,8 +185,8 @@ struct MountEntry {
     _default_location: Vec<u8>,
 }
 
-/// The display names gvfs gives its phones and cameras, by their folder.
-fn display_names() -> HashMap<PathBuf, String> {
+/// The display names gvfs gives its mounts of the given types, by their folder.
+fn display_names_of(types: &[&str]) -> HashMap<PathBuf, String> {
     use std::os::unix::ffi::OsStringExt as _;
     let mut out = HashMap::new();
     let Ok(bus) = zbus::blocking::connection::Builder::session()
@@ -200,7 +217,7 @@ fn display_names() -> HashMap<PathBuf, String> {
             .fuse_mountpoint
             .strip_suffix(&[0])
             .unwrap_or(&mount.fuse_mountpoint);
-        if kind.is_some_and(|k| TYPES.contains(&k.as_str())) && !point.is_empty() {
+        if kind.is_some_and(|k| types.contains(&k.as_str())) && !point.is_empty() {
             out.insert(
                 PathBuf::from(std::ffi::OsString::from_vec(point.to_vec())),
                 mount.display_name,
@@ -208,6 +225,21 @@ fn display_names() -> HashMap<PathBuf, String> {
         }
     }
     out
+}
+
+/// The display names gvfs gives its phones and cameras, by their folder.
+fn display_names() -> HashMap<PathBuf, String> {
+    display_names_of(&TYPES)
+}
+
+/// Network shares gvfs has mounted (SMB, SFTP, WebDAV, FTP, AFP), as `(path, display name)`. These
+/// are the shares Arke's network dialog mounts; showing them here is the Linux equivalent of a
+/// mapped drive appearing in This PC. Empty when gvfs-fuse isn't serving the session, since there
+/// is then no local path to browse.
+pub fn network_mounts() -> Vec<(PathBuf, String)> {
+    let mut rows: Vec<_> = display_names_of(&NETWORK_TYPES).into_iter().collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows
 }
 
 /// What a failed read of the device's folder means for Arke.

@@ -142,9 +142,26 @@ fn network_drive_dialog_connects_in_the_background(cx: &mut TestAppContext) {
         ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some(),
         "dialog should be open"
     );
+    // The field's label and the "enter a folder" error have Linux wording (a URI, no drive
+    // letters); the form and the connection itself are the same.
+    let folder_label = if cfg!(target_os = "linux") {
+        t!("net.folder_linux").into_owned()
+    } else {
+        t!("net.folder").into_owned()
+    };
+    let need_folder = if cfg!(target_os = "linux") {
+        t!("net.need_folder_linux").into_owned()
+    } else {
+        t!("net.need_folder").into_owned()
+    };
+    let user_label = if cfg!(target_os = "linux") {
+        t!("net.user_optional_linux").into_owned()
+    } else {
+        t!("net.user_optional").into_owned()
+    };
     let fill = |cx: &mut VisualTestContext, folder: &str, user: &str, password: &str| {
-        type_in(cx, &t!("net.folder"), folder);
-        type_in(cx, &t!("net.user_optional"), user);
+        type_in(cx, &folder_label, folder);
+        type_in(cx, &user_label, user);
         type_in(cx, &t!("net.password"), password);
         cx.simulate_keystrokes("enter");
     };
@@ -168,7 +185,7 @@ fn network_drive_dialog_connects_in_the_background(cx: &mut TestAppContext) {
 
     // Invalid folder: not submitted, error shown directly.
     fill(cx, "nas", "bob", "secret");
-    assert_eq!(alerts(cx), [t!("net.need_folder")]);
+    assert_eq!(alerts(cx), [need_folder]);
     assert!(shell.net_connects.lock().is_empty());
 
     // Wrong password: reason shown in the dialog, which stays open.

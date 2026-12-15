@@ -60,8 +60,8 @@ pub(crate) enum NetDialogKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogEvent {
-    /// Connected
-    Connected,
+    /// Connected; the share or URI that was connected, so the workspace can open its mount point.
+    Connected(PathBuf),
     /// Connected to an SFTP or WebDAV server; `save` adds it to the sidebar.
     RemoteConnected { place: RemotePlace, save: bool },
     /// Canceled or closed
@@ -76,6 +76,74 @@ pub(crate) enum Protocol {
     Smb,
     Sftp,
     WebDav,
+    /// Linux only: a GVfs backend reached through its own URI scheme, mounted in user space.
+    Nfs,
+    Ftp,
+    Afp,
+}
+
+/// Choices for the add dialog. Windows keeps its original three; Linux adds the GVfs backends
+/// that are actually installed on this machine, so a missing package is never offered.
+fn protocols() -> Vec<Protocol> {
+    let mut all = vec![Protocol::Smb, Protocol::Sftp, Protocol::WebDav];
+    #[cfg(target_os = "linux")]
+    {
+        let schemes = arke_platform::linux::net::available_mount_schemes();
+        for (scheme, protocol) in [
+            ("nfs", Protocol::Nfs),
+            ("ftp", Protocol::Ftp),
+            ("afp", Protocol::Afp),
+        ] {
+            if schemes.contains(&scheme) {
+                all.push(protocol);
+            }
+        }
+    }
+    all
+}
+
+/// NFS has no user/password authentication: the server decides by the client's Unix uid/gid
+/// (or squashes it). Offering credential boxes there only makes people type a Windows-style
+/// account into a protocol that ignores it.
+const fn needs_credentials(protocol: Protocol) -> bool {
+    !matches!(protocol, Protocol::Nfs)
+}
+
+/// The raw GVfs/D-Bus text is meaningless to a user (a quark name and an error code).
+/// Translate the one failure that has a concrete remedy into an actionable hint. `Code14` is
+/// `G_IO_ERROR_PERMISSION_DENIED`, which GVfs's NFS backend reports for any libnfs mount error.
+fn friendly_error(why: String, protocol: Protocol) -> String {
+    let lower = why.to_ascii_lowercase();
+    if protocol == Protocol::Nfs
+        && (why.contains("Code14")
+            || lower.contains("permission denied")
+            || lower.contains("access denied")
+            || lower.contains("not allowed"))
+    {
+        return t!("net.nfs_denied").into_owned();
+    }
+    why
+}
+
+fn protocol_label(protocol: Protocol) -> String {
+    match protocol {
+        Protocol::Smb => t!("net.proto_smb").into_owned(),
+        Protocol::Sftp => t!("net.proto_sftp").into_owned(),
+        Protocol::WebDav => t!("net.proto_dav").into_owned(),
+        Protocol::Nfs => t!("net.proto_nfs").into_owned(),
+        Protocol::Ftp => t!("net.proto_ftp").into_owned(),
+        Protocol::Afp => t!("net.proto_afp").into_owned(),
+    }
+}
+
+/// The URI example shown while the location field is empty. Only mount protocols use it.
+const fn uri_hint(protocol: Protocol) -> &'static str {
+    match protocol {
+        Protocol::Nfs => "nfs://server/export",
+        Protocol::Ftp => "ftp://server/path",
+        Protocol::Afp => "afp://server/volume",
+        _ => "smb://server/share",
+    }
 }
 
 /// A host key waiting for the user's decision.
@@ -132,11 +200,21 @@ impl NetDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let folder = cx.new(|cx| TextInput::new(r"\\server\share", cx).key_stop());
+        let folder_hint = if cfg!(target_os = "linux") {
+            uri_hint(Protocol::Smb)
+        } else {
+            r"\\server\share"
+        };
+        let folder = cx.new(|cx| TextInput::new(folder_hint, cx).key_stop());
         let host = cx.new(|cx| TextInput::new(t!("net.host_hint").to_string(), cx).key_stop());
         let port = cx.new(|cx| TextInput::new("22", cx).key_stop());
         let path = cx.new(|cx| TextInput::new("/", cx).key_stop());
-        let key_file = cx.new(|cx| TextInput::new(r"C:\Users\me\.ssh\id_ed25519", cx).key_stop());
+        let key_hint = if cfg!(target_os = "linux") {
+            "~/.ssh/id_ed25519"
+        } else {
+            r"C:\Users\me\.ssh\id_ed25519"
+        };
+        let key_file = cx.new(|cx| TextInput::new(key_hint, cx).key_stop());
         let user = cx.new(|cx| TextInput::new(t!("net.user_hint").to_string(), cx).key_stop());
         let password = cx.new(|cx| {
             let mut input = TextInput::new("", cx).key_stop();
@@ -263,20 +341,35 @@ impl NetDialog {
         self.protocol = protocol;
         self.error = None;
         self.pending_key = None;
-        let default_port = match protocol {
-            Protocol::WebDav => "443",
-            _ => "22",
-        };
-        // Follow the protocol's default port unless the user typed another one.
-        let typed = self.port.read(cx).text().trim().to_owned();
-        if typed.is_empty() || typed == "22" || typed == "443" {
-            self.port
-                .update(cx, |i, cx| i.set_text(default_port.to_owned(), cx));
+        if !needs_credentials(protocol) {
+            // Leave no stale account behind when switching from SMB/FTP to NFS.
+            self.user.update(cx, |i, cx| i.set_text("", cx));
+            self.clear_password(cx);
+            self.remember = false;
         }
-        let first = if protocol == Protocol::Smb {
-            self.folder.focus_handle(cx)
+        // The port and host fields belong to the SFTP/WebDAV form; the mount protocols only
+        // ask for one URI, whose example the empty field shows.
+        if matches!(protocol, Protocol::Sftp | Protocol::WebDav) {
+            let default_port = if protocol == Protocol::WebDav {
+                "443"
+            } else {
+                "22"
+            };
+            // Follow the protocol's default port unless the user typed another one.
+            let typed = self.port.read(cx).text().trim().to_owned();
+            if typed.is_empty() || typed == "22" || typed == "443" {
+                self.port
+                    .update(cx, |i, cx| i.set_text(default_port.to_owned(), cx));
+            }
         } else {
+            self.folder.update(cx, |i, cx| {
+                i.set_placeholder(uri_hint(protocol), cx);
+            });
+        }
+        let first = if matches!(protocol, Protocol::Sftp | Protocol::WebDav) {
             self.host.focus_handle(cx)
+        } else {
+            self.folder.focus_handle(cx)
         };
         window.focus(&first, cx);
         cx.notify();
@@ -287,14 +380,7 @@ impl NetDialog {
         match &self.kind {
             NetDialogKind::Login { share } => Some(share.clone()),
             NetDialogKind::Map { .. } | NetDialogKind::RemoteLogin { .. } => {
-                let text = self.folder.read(cx).committed_text();
-                let text = text.trim().trim_matches('"').trim().replace('/', "\\");
-                // Needs both a host and a share name.
-                let mut parts = text
-                    .strip_prefix(r"\\")?
-                    .split('\\')
-                    .filter(|p| !p.is_empty());
-                (parts.next().is_some() && parts.next().is_some()).then(|| PathBuf::from(text))
+                share_target(&self.folder.read(cx).committed_text())
             }
         }
     }
@@ -370,7 +456,12 @@ impl NetDialog {
             return;
         }
         let Some(share) = self.target(cx) else {
-            self.error = Some(t!("net.need_folder").into_owned().into());
+            let message = if cfg!(target_os = "linux") {
+                t!("net.need_folder_linux").into_owned()
+            } else {
+                t!("net.need_folder").into_owned()
+            };
+            self.error = Some(message.into());
             cx.notify();
             return;
         };
@@ -381,12 +472,14 @@ impl NetDialog {
             cx.notify();
             return;
         }
+        let connected = share.clone();
         let request = NetConnect {
             share,
             drive: self.letter,
-            // No user name means the current Windows identity.
-            credentials: (!user.is_empty()).then_some((user, password)),
-            remember: self.remember,
+            // No user name means the current Windows identity; NFS ignores credentials entirely.
+            credentials: (needs_credentials(self.protocol) && !user.is_empty())
+                .then_some((user, password)),
+            remember: needs_credentials(self.protocol) && self.remember,
         };
         self.busy = true;
         self.error = None;
@@ -406,13 +499,13 @@ impl NetDialog {
                 this.busy = false;
                 this.clear_password(cx);
                 match result {
-                    Ok(()) => cx.emit(NetDialogEvent::Connected),
+                    Ok(()) => cx.emit(NetDialogEvent::Connected(connected)),
                     Err(why) => {
                         this.error = Some(
                             if why.is_empty() {
                                 t!("net.failed").into_owned()
                             } else {
-                                why
+                                friendly_error(why, this.protocol)
                             }
                             .into(),
                         );
@@ -578,6 +671,30 @@ impl NetDialog {
     pub(crate) fn remote_url_for_test(&self, cx: &App) -> Result<RemoteUrl, String> {
         self.remote_url(cx)
     }
+}
+
+/// The share the location field describes; `None` if empty or not shaped like a share.
+///
+/// On Linux there are no drive letters: a location is a GVfs URI (`smb://`, `sftp://`,
+/// `dav://`...). It must stay intact — the platform layer normalizes the scheme and strips any
+/// userinfo, so credentials never reach a log or a command line. Everywhere else the field holds
+/// a UNC path, whose forward slashes are folded into backslashes.
+fn share_target(text: &str) -> Option<PathBuf> {
+    let text = text.trim().trim_matches('"').trim();
+    if cfg!(target_os = "linux") && text.contains("://") {
+        let (scheme, rest) = text.split_once("://")?;
+        if scheme.is_empty() || rest.is_empty() || rest.starts_with('/') {
+            return None;
+        }
+        return Some(PathBuf::from(text));
+    }
+    let text = text.replace('/', "\\");
+    // Needs both a host and a share name.
+    let mut parts = text
+        .strip_prefix(r"\\")?
+        .split('\\')
+        .filter(|p| !p.is_empty());
+    (parts.next().is_some() && parts.next().is_some()).then(|| PathBuf::from(text))
 }
 
 pub(crate) fn label(text: impl Into<SharedString>) -> impl IntoElement {
@@ -764,43 +881,49 @@ impl NetDialog {
                 t!("net.map_ok").into_owned(),
             ),
             NetDialogKind::Map { .. } => (
-                t!("net.add_title").into_owned(),
-                t!("net.map_intro").into_owned(),
+                if cfg!(target_os = "linux") {
+                    t!("net.add_title_linux").into_owned()
+                } else {
+                    t!("net.add_title").into_owned()
+                },
+                if self.protocol == Protocol::Nfs {
+                    t!("net.nfs_intro_linux").into_owned()
+                } else if cfg!(target_os = "linux") {
+                    t!("net.map_intro_linux").into_owned()
+                } else {
+                    t!("net.map_intro").into_owned()
+                },
                 t!("net.map_ok").into_owned(),
             ),
         }
     }
 
     fn render_protocols(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        const ALL: [Protocol; 3] = [Protocol::Smb, Protocol::Sftp, Protocol::WebDav];
-        let selected = ALL.iter().position(|p| *p == self.protocol);
+        let all = protocols();
+        let selected = all.iter().position(|p| *p == self.protocol);
+        let for_group = all.clone();
         chip_group(
             "net-protocols",
             t!("net.protocol").into_owned(),
             &self.chip_keys[0],
-            (ALL.len(), selected),
-            |this, ix, window, cx| this.set_protocol(ALL[ix], window, cx),
+            (all.len(), selected),
+            move |this, ix, window, cx| {
+                if let Some(protocol) = for_group.get(ix).copied() {
+                    this.set_protocol(protocol, window, cx);
+                }
+            },
             cx,
         )
-        .children(
-            [
-                (Protocol::Smb, t!("net.proto_smb")),
-                (Protocol::Sftp, t!("net.proto_sftp")),
-                (Protocol::WebDav, t!("net.proto_dav")),
-            ]
-            .into_iter()
-            .enumerate()
-            .map(|(ix, (protocol, text))| {
-                chip(
-                    ("net-proto", ix),
-                    text.into_owned(),
-                    self.protocol == protocol,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.set_protocol(protocol, window, cx);
-                }))
-            }),
-        )
+        .children(all.into_iter().enumerate().map(|(ix, protocol)| {
+            chip(
+                ("net-proto", ix),
+                protocol_label(protocol),
+                self.protocol == protocol,
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.set_protocol(protocol, window, cx);
+            }))
+        }))
     }
 
     fn render_smb_fields(&self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
@@ -809,15 +932,23 @@ impl NetDialog {
             _ => Vec::new(),
         };
         let is_map = matches!(self.kind, NetDialogKind::Map { .. });
+        // Linux has no drive letters: a share is mounted as a path. Don't show the letter picker.
+        let has_drive_letters = cfg!(windows) && is_map;
         div()
             .flex()
             .flex_col()
             .gap(theme::s_12())
             .when(is_map, |d| {
-                d.child(label(t!("net.folder").into_owned()))
-                    .child(field(&self.folder, window, cx))
-                    .child(label(t!("net.letter").into_owned()))
-                    .child(
+                let folder_label = if cfg!(target_os = "linux") {
+                    t!("net.folder_linux").into_owned()
+                } else {
+                    t!("net.folder").into_owned()
+                };
+                let d = d
+                    .child(label(folder_label))
+                    .child(field(&self.folder, window, cx));
+                if has_drive_letters {
+                    d.child(label(t!("net.letter").into_owned())).child(
                         chip_group(
                             "net-letters",
                             t!("net.letter").into_owned(),
@@ -848,15 +979,25 @@ impl NetDialog {
                             ))
                         })),
                     )
+                } else {
+                    d
+                }
             })
-            .child(label(if is_map {
-                t!("net.user_optional").into_owned()
-            } else {
-                t!("net.user").into_owned()
-            }))
-            .child(field(&self.user, window, cx))
-            .child(label(t!("net.password").into_owned()))
-            .child(field(&self.password, window, cx))
+            .when(needs_credentials(self.protocol), |d| {
+                let user_label = if is_map {
+                    if cfg!(target_os = "linux") {
+                        t!("net.user_optional_linux").into_owned()
+                    } else {
+                        t!("net.user_optional").into_owned()
+                    }
+                } else {
+                    t!("net.user").into_owned()
+                };
+                d.child(label(user_label))
+                    .child(field(&self.user, window, cx))
+                    .child(label(t!("net.password").into_owned()))
+                    .child(field(&self.password, window, cx))
+            })
     }
 
     /// "Browse" beside the key file (#1011): the Windows "Open" dialog (in its own process, owned
@@ -1124,6 +1265,7 @@ impl Render for NetDialog {
             None => (ok, false),
         };
         let this = cx.entity().downgrade();
+        let remember = self.remember;
         let buttons = DialogButtons::new(
             Button::new("net-cancel", t!("confirm.cancel").into_owned())
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel(cx))),
@@ -1140,7 +1282,8 @@ impl Render for NetDialog {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit(cx))),
         )
         .danger(ok_danger)
-        .when(is_map && !remote, |d| {
+        // Linux mounts through GVfs; there is no Windows "Map network drive" dialog to hand off to.
+        .when(cfg!(windows) && is_map && !remote, |d| {
             d.child(
                 Link::new("net-system-dialog", t!("net.use_system").into_owned())
                     .key_stop()
@@ -1165,20 +1308,26 @@ impl Render for NetDialog {
             .when(crate::a11y::active(), |d| {
                 d.child(crate::a11y::end_label_scope())
             })
-            .child(
-                Checkbox::new(
-                    "net-remember",
-                    t!("net.remember").into_owned(),
-                    self.remember,
+            .when(needs_credentials(self.protocol), move |d| {
+                d.child(
+                    Checkbox::new(
+                        "net-remember",
+                        if cfg!(target_os = "linux") {
+                            t!("net.remember_linux").into_owned()
+                        } else {
+                            t!("net.remember").into_owned()
+                        },
+                        remember,
+                    )
+                    .key_stop()
+                    .on_toggle(move |want, _, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.remember = want;
+                            cx.notify();
+                        });
+                    }),
                 )
-                .key_stop()
-                .on_toggle(move |want, _, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        this.remember = want;
-                        cx.notify();
-                    });
-                }),
-            )
+            })
             .children(self.render_host_key())
             .children(self.render_insecure())
             .children(self.render_redirect())
@@ -1189,5 +1338,82 @@ impl Render for NetDialog {
                     .a11y_live(gpui::Role::Alert, error)
             }))
             .buttons(buttons)
+    }
+}
+
+#[cfg(test)]
+mod target_tests {
+    use super::share_target;
+    use std::path::PathBuf;
+
+    #[test]
+    fn linux_uri_is_kept_intact() {
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        assert_eq!(
+            share_target("smb://192.168.1.254/ISO"),
+            Some(PathBuf::from("smb://192.168.1.254/ISO"))
+        );
+        assert_eq!(
+            share_target("  \"smb://nas/公共区\"  "),
+            Some(PathBuf::from("smb://nas/公共区"))
+        );
+        assert_eq!(
+            share_target("sftp://alice@host:2222/data"),
+            Some(PathBuf::from("sftp://alice@host:2222/data"))
+        );
+        for uri in [
+            "nfs://nas.local/volume1/ISO",
+            "ftp://files.example.org/pub",
+            "afp://nas.local/Backup",
+        ] {
+            assert_eq!(share_target(uri), Some(PathBuf::from(uri)));
+        }
+    }
+
+    #[test]
+    fn linux_protocols_follow_the_gvfs_probe() {
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        use super::Protocol;
+        let schemes = arke_platform::linux::net::available_mount_schemes();
+        let all = super::protocols();
+        assert_eq!(
+            &all[..3],
+            &[Protocol::Smb, Protocol::Sftp, Protocol::WebDav]
+        );
+        for (scheme, protocol) in [
+            ("nfs", Protocol::Nfs),
+            ("ftp", Protocol::Ftp),
+            ("afp", Protocol::Afp),
+        ] {
+            assert_eq!(schemes.contains(&scheme), all.contains(&protocol));
+        }
+    }
+
+    #[test]
+    fn incomplete_uri_is_rejected() {
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        assert_eq!(share_target("smb://"), None);
+        assert_eq!(share_target("smb:///share"), None);
+        assert_eq!(share_target("://server/share"), None);
+    }
+
+    #[test]
+    fn unc_still_works_on_linux() {
+        assert_eq!(
+            share_target(r"\\server\share"),
+            Some(PathBuf::from(r"\\server\share"))
+        );
+        assert_eq!(
+            share_target("//server/share"),
+            Some(PathBuf::from(r"\\server\share"))
+        );
+        assert_eq!(share_target("server"), None);
+        assert_eq!(share_target(""), None);
     }
 }

@@ -61,6 +61,16 @@ impl OsError {
     pub fn message(&self) -> &str {
         &self.message
     }
+
+    /// An OS error built from a standard I/O error, for platforms without a structured OS error
+    /// type (Linux network mounting reports failures as text from `gio`/GVfs). The original error
+    /// kind is kept in `code` so callers can still tell the classes apart.
+    pub fn from_io(error: &std::io::Error) -> Self {
+        Self {
+            code: error.raw_os_error().unwrap_or(0),
+            message: error.to_string(),
+        }
+    }
 }
 
 /// The system's text, or the code in hex when there is none.

@@ -88,6 +88,18 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
     if let Some(url) = crate::remote::RemoteUrl::from_path(path) {
         return url.parent().map(|u| u.to_path());
     }
+    // Linux's virtual network browser: `Path::parent` would drop the `//` that makes the root.
+    #[cfg(target_os = "linux")]
+    if let Some(target) = crate::net::network_target(path) {
+        use crate::net::{NET_ROOT, NetworkTarget};
+        return match target {
+            NetworkTarget::Servers => None,
+            NetworkTarget::Shares(_) => Some(PathBuf::from(NET_ROOT)),
+            NetworkTarget::Share { server, .. } => {
+                Some(PathBuf::from(format!("{NET_ROOT}{server}")))
+            }
+        };
+    }
     if crate::net::bare_server(path).is_some() {
         return None;
     }
@@ -138,6 +150,26 @@ pub fn unquote(input: &str) -> &str {
 pub fn breadcrumbs(path: &Path) -> Vec<(String, PathBuf)> {
     if let Some(url) = crate::remote::RemoteUrl::from_path(path) {
         return url.breadcrumbs();
+    }
+    // The network browser's breadcrumbs: Network / server / share, each opening its folder.
+    #[cfg(target_os = "linux")]
+    if let Some(target) = crate::net::network_target(path) {
+        use crate::net::{NET_ROOT, NetworkTarget};
+        let mut out = vec![(t!("path.network").into_owned(), PathBuf::from(NET_ROOT))];
+        match target {
+            NetworkTarget::Servers => {}
+            NetworkTarget::Shares(server) => {
+                out.push((server.clone(), PathBuf::from(format!("{NET_ROOT}{server}"))));
+            }
+            NetworkTarget::Share { server, share } => {
+                out.push((server.clone(), PathBuf::from(format!("{NET_ROOT}{server}"))));
+                out.push((
+                    share.clone(),
+                    PathBuf::from(format!("{NET_ROOT}{server}/{share}")),
+                ));
+            }
+        }
+        return out;
     }
     if let Some(server) = crate::net::bare_server(path) {
         return vec![(server.to_string(), normalize(path))];

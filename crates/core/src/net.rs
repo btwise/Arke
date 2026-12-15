@@ -74,6 +74,15 @@ pub trait NetProbe: Send + Sync + 'static {
             format!("listing the shares of {server}"),
         ))
     }
+    /// Servers on the network, for Linux's network browser ([`network_target`]). Touches the
+    /// network; call from a background thread. Windows has no need for it: its Network
+    /// neighborhood comes from the shell, so the stand-in stays unsupported there.
+    fn servers(&self) -> io::Result<Vec<String>> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "listing network servers",
+        ))
+    }
 }
 
 /// One share a server offers, as `NetShareEnum` reports it.
@@ -160,6 +169,63 @@ pub fn share_entries(shares: &[Share]) -> Vec<Entry> {
                 0,
                 None,
                 FILE_ATTRIBUTE_DIRECTORY | hidden,
+            )
+        })
+        .collect()
+}
+
+/// Root of Linux's network browser, the folder the sidebar's Network heading opens. A `PathBuf`
+/// like any other folder's, so tabs, history, the path bar and the directory service need no
+/// special case: only [`network_target`] takes it apart. `network:` is its first component on
+/// Unix, then the server and share names.
+pub const NET_ROOT: &str = "network://";
+
+/// What a path under [`NET_ROOT`] stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NetworkTarget {
+    /// The root: the servers found on the network, plus those already known.
+    Servers,
+    /// One server: its shares, listed as folders.
+    Shares(String),
+    /// One share: mount it and open the local mount point (the navigation layer does that).
+    Share {
+        /// Server the share is on.
+        server: String,
+        /// Share name as the server reports it.
+        share: String,
+    },
+}
+
+/// Parses a path of the network browser; `None` for any other path. Pure string handling, so it
+/// is safe on the UI thread and on every platform.
+pub fn network_target(path: &Path) -> Option<NetworkTarget> {
+    let rest = path.to_str()?.strip_prefix(NET_ROOT)?;
+    let mut parts = rest.split(['/', '\\']).filter(|p| !p.is_empty());
+    let server = parts.next();
+    let share = parts.next();
+    match (server, share) {
+        (None, _) => Some(NetworkTarget::Servers),
+        (Some(server), None) => Some(NetworkTarget::Shares(server.to_owned())),
+        (Some(server), Some(share)) => Some(NetworkTarget::Share {
+            server: server.to_owned(),
+            share: share.to_owned(),
+        }),
+    }
+}
+
+/// Turns names into folder entries, the way [`share_entries`] does for a server's shares: the
+/// network browser's servers and shares are folders to double-click, not files on a disk.
+pub fn dir_entries(names: &[String]) -> Vec<Entry> {
+    names
+        .iter()
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            Entry::new(
+                name.as_str(),
+                EntryKind::Dir,
+                0,
+                None,
+                FILE_ATTRIBUTE_DIRECTORY,
             )
         })
         .collect()
@@ -597,6 +663,31 @@ mod tests {
         };
         assert_eq!(quick(nowhere), Reach::NoSuchHost);
         assert_ne!(quick(here), Reach::NoSuchHost);
+    }
+
+    #[test]
+    fn network_browser_paths() {
+        assert_eq!(
+            network_target(Path::new(NET_ROOT)),
+            Some(NetworkTarget::Servers)
+        );
+        assert_eq!(
+            network_target(Path::new("network://nas.local")),
+            Some(NetworkTarget::Shares("nas.local".into()))
+        );
+        assert_eq!(
+            network_target(Path::new("network://nas.local/docs")),
+            Some(NetworkTarget::Share {
+                server: "nas.local".into(),
+                share: "docs".into()
+            })
+        );
+        assert_eq!(network_target(Path::new("network:/other")), None);
+        assert_eq!(network_target(Path::new("/home/me")), None);
+        assert_eq!(network_target(Path::new(r"\\nas\docs")), None);
+        let entries = dir_entries(&["nas".into(), String::new()]);
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].is_dir_like());
     }
 
     #[test]

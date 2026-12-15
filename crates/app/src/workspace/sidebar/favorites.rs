@@ -308,6 +308,7 @@ impl Sidebar {
                     path,
                     label.clone(),
                     None,
+                    None,
                     custom.map_or_else(|| icon.into(), TreeIcon::Custom),
                     0,
                     None,

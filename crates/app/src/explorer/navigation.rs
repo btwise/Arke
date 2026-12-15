@@ -96,6 +96,12 @@ impl Explorer {
         // Remote URLs in one spelling (`Path::join` adds backslashes), so history and the
         // sidebar compare them right.
         let path = arke_core::remote::canonical(path);
+        // Linux's network browser: `network://server/share` is a share to mount, not a folder.
+        // It mounts in the background and opens the local mount point, or asks for a login.
+        #[cfg(target_os = "linux")]
+        if crate::platform::net_browse::mount_if_share(&path, self, cx) {
+            return;
+        }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });

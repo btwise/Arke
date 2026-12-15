@@ -54,6 +54,8 @@ pub(crate) mod windows;
 /// passes on the stand-ins for what it hasn't ported yet, and the stand-ins themselves elsewhere.
 #[cfg(target_os = "linux")]
 use linux as port;
+#[cfg(target_os = "linux")]
+pub(crate) use port::net_browse;
 #[cfg(all(not(windows), not(target_os = "linux")))]
 use unported as port;
 
