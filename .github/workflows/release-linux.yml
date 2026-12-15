@@ -80,9 +80,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git add -A -- Cargo.toml CHANGELOG.md CHANGELOG.zh-CN.md CHANGELOG.zh-TW.md \
-            .changeset crates/app/assets/whats_new
-          git diff --cached --binary HEAD > version.patch
+          # The checkout action writes its safe.directory entry into a temporary HOME that is
+          # deleted when the step ends. Inside the container the workspace is owned by the
+          # host runner, so git needs the exception per command (git -c) here.
+          git -c safe.directory="$GITHUB_WORKSPACE" add -A -- Cargo.toml CHANGELOG.md \
+            CHANGELOG.zh-CN.md CHANGELOG.zh-TW.md .changeset crates/app/assets/whats_new
+          git -c safe.directory="$GITHUB_WORKSPACE" diff --cached --binary HEAD > version.patch
           echo "version patch: $(wc -c < version.patch) bytes"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ inputs.channel == 'stable' }}
