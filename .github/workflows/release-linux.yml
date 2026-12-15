@@ -5,11 +5,16 @@
 # Run workflow -> release-linux, pick the channel (rc/stable/nightly) and optionally the RC
 # number. The version follows `cargo xtask release-version` (a minor changeset here gives
 # 0.14.0-rc.1). Assets: .tar.gz, .deb, .rpm, .pkg.tar.zst, their .sha256 files, install.sh,
-# THIRD_PARTY_LICENSES.md and the release notes. The release is created at the dispatched
-# commit; rc and nightly releases are marked prerelease.
+# THIRD_PARTY_LICENSES.md and the release notes; rc and nightly releases are marked
+# prerelease.
 #
 # Notes:
-# - stable needs the changesets consumed first (`cargo xtask version`) or the build stops.
+# - stable consumes pending changesets with `cargo xtask version` during the builds. The
+#   publish job commits the version bump (Cargo.toml, the changelogs, removed changesets) back
+#   to the dispatched branch and tags the release at that commit, so the source stays in step
+#   with the published version. It needs `contents: write`; if the branch is protected and
+#   rejects the push, the job stops before publishing. With no pending changesets, stable
+#   packages the current Cargo.toml version as is.
 # - No .minisig signatures (those need MINISIGN_SECRET_KEY, Arke's own update key). Packages
 #   install normally; Arke's self-updater refuses unsigned releases.
 # - Builds run in AlmaLinux 9 (glibc 2.34 baseline), like release.yml.
@@ -70,6 +75,22 @@ jobs:
             echo "::error::the program needs $need, newer than AlmaLinux 9's GLIBC_2.34"
             exit 1
           fi
+      - name: capture consumed changesets
+        if: ${{ inputs.channel == 'stable' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- Cargo.toml CHANGELOG.md CHANGELOG.zh-CN.md CHANGELOG.zh-TW.md \
+            .changeset crates/app/assets/whats_new
+          git diff --cached --binary HEAD > version.patch
+          echo "version patch: $(wc -c < version.patch) bytes"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          name: release-linux-stable-patch
+          path: version.patch
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux-x86_64
@@ -125,6 +146,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Checkout only for stable: the version commit is pushed back with the artifacts' files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          name: release-linux-stable-patch
+          path: stable-patch
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-linux-x86_64
@@ -161,6 +193,25 @@ jobs:
           echo "version: $version"
           echo "ARKE_VERSION=$version" >> "$GITHUB_ENV"
           echo "ARKE_TAG=v$version" >> "$GITHUB_ENV"
+      - name: commit consumed changesets
+        if: ${{ inputs.channel == 'stable' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ ! -s stable-patch/version.patch ]; then
+            echo "no pending changesets were consumed; nothing to commit"
+            exit 0
+          fi
+          git apply --index --whitespace=nowarn stable-patch/version.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): v$ARKE_VERSION"
+          gh auth setup-git
+          git push origin "HEAD:$BRANCH"
+          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: publish GitHub release
         shell: bash
         env:
@@ -172,12 +223,13 @@ jobs:
           if [ "$CHANNEL" != "stable" ]; then
             flags+=(--prerelease)
           fi
+          target="${RELEASE_TARGET:-$GITHUB_SHA}"
           if gh release view "$ARKE_TAG" >/dev/null 2>&1; then
             echo "release $ARKE_TAG already exists; replacing its assets"
             gh release upload "$ARKE_TAG" dist/* --clobber
           else
             gh release create "$ARKE_TAG" dist/* "${flags[@]}" \
               --notes-file "dist/arke-$ARKE_VERSION.md" \
-              --target "$GITHUB_SHA"
+              --target "$target"
           fi
           echo "published $ARKE_TAG"

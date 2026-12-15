@@ -13,6 +13,8 @@
 #   --fast                         release-fast profile (no fat LTO; not for releasing)
 #   --skip-deps                    don't check/install the system libraries
 #   --skip-tools                   don't install cargo-about/nFPM (only check that they exist)
+#   --keep-changesets              stable only: stop if changesets are pending instead of
+#                                  running `cargo xtask version` automatically
 #   --check                        only check the environment and exit
 #   -h, --help                     show this help
 #
@@ -37,6 +39,7 @@ jobs=
 fast=0
 skip_deps=0
 skip_tools=0
+keep_changesets=0
 check_only=0
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
@@ -72,6 +75,7 @@ while [ "$#" -gt 0 ]; do
         --fast) fast=1; shift ;;
         --skip-deps) skip_deps=1; shift ;;
         --skip-tools) skip_tools=1; shift ;;
+        --keep-changesets) keep_changesets=1; shift ;;
         --check) check_only=1; shift ;;
         -h | --help)
             usage
@@ -341,6 +345,24 @@ fi
 
 ensure_deps
 ensure_rust
+
+# A stable release's version is the one in Cargo.toml and it must have no pending changesets.
+# Consume them here, like `cargo xtask version` before a release; the release-linux workflow
+# commits the resulting files after both architectures built.
+pending_changesets() {
+    find "$ROOT/.changeset" -maxdepth 1 -type f -name '*.md' ! -name 'README.md' \
+        -print -quit 2>/dev/null | grep -q .
+}
+
+if [ "$channel" = stable ] && pending_changesets; then
+    if [ "$keep_changesets" -eq 1 ]; then
+        die "stable has pending changesets: run 'cargo xtask version' first, or drop --keep-changesets"
+    fi
+    say "stable: consuming pending changesets with cargo xtask version"
+    ARKE_UNPORTED=1 cargo xtask version
+    say "version bumped; remember to commit Cargo.toml, the changelogs and .changeset"
+fi
+
 ensure_cargo_about
 ensure_nfpm
 

@@ -51,11 +51,14 @@ it). To end the preview, set `LINUX_STABLE` to `true` before tagging the stable 
 
 - `build-from-source.sh`: one command from a clone to the packages: checks the build libraries,
   rustup, `cargo-about` and nFPM and installs what is missing (apt, dnf, pacman or zypper), then
-  runs `cargo xtask build`. `packaging/linux/build-from-source.sh --check` only reports the
-  environment; `--channel`, `--arch`, `--fast` and `--skip-deps` are described in `--help`.
+  runs `cargo xtask build`. With `--channel stable` it first runs `cargo xtask version` to
+  consume pending changesets (`--keep-changesets` stops instead); commit the version bump
+  afterwards. `packaging/linux/build-from-source.sh --check` only reports the environment;
+  `--channel`, `--arch`, `--fast` and `--skip-deps` are described in `--help`.
   `.github/workflows/build-linux.yml` runs the same script on demand in GitHub Actions and
   uploads the packages as artifacts; `.github/workflows/release-linux.yml` builds x86_64 and
-  aarch64 and publishes them as a Linux-only GitHub Release.
+  aarch64, publishes them as a Linux-only GitHub Release, and on stable commits the consumed
+  changesets back to the dispatched branch before creating the release.
 - `bundle.sh`: lays out `arke.app/` (program, video host, menu entry, icons, license texts), makes the tarball
   and, with [nFPM](https://nfpm.goreleaser.com), the three packages from `nfpm.yaml`.
   `cargo xtask build <channel>` on Linux runs it after compiling and writes the `.sha256` files.
