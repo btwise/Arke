@@ -91,6 +91,12 @@ if ! command -v "$nfpm" >/dev/null 2>&1; then
     echo "bundle.sh: (nFPM not found: no .deb, .rpm or Arch package)"
     exit 0
 fi
+# The oldest glibc the program itself asks for (the release build in AlmaLinux 9 wants 2.34, a
+# build on an older system less). Debian's dependency follows the binary, not the build host.
+glibc=$(objdump -T "$program" 2>/dev/null | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' \
+    | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
+[ -n "$glibc" ] || glibc=2.34
+
 for packager in deb rpm archlinux; do
     package_version=$version
     case "$packager" in
@@ -106,7 +112,7 @@ for packager in deb rpm archlinux; do
         *) extension=$packager ;;
     esac
     ARKE_VERSION=$package_version ARKE_NFPM_ARCH=$nfpm_arch ARKE_APP_DIR=$app ARKE_PACKAGING=$here \
-        SOURCE_DATE_EPOCH=$epoch \
+        ARKE_DEB_LIBC=$glibc SOURCE_DATE_EPOCH=$epoch \
         "$nfpm" package --config "$here/nfpm.yaml" --packager "$packager" \
         --target "$dist/$name.$extension"
 done

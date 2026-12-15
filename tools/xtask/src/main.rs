@@ -418,24 +418,39 @@ fn cmd_licenses() -> Result<()> {
         );
         Ok(())
     };
-    about("crates/app/Cargo.toml", &["-o", LICENSES, "about.hbs"])?;
+    let dir = std::env::temp_dir().join(format!("arke-about-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    // Generate next to the file and only replace it when the text changed, so an unchanged
+    // licenses file keeps its mtime and the app (which embeds it) is not rebuilt.
+    let generated = dir.join("licenses.md");
+    let generated_path = generated.to_string_lossy().into_owned();
     let json = |manifest: &str| -> Result<serde_json::Value> {
-        let dir = std::env::temp_dir().join(format!("arke-about-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
         let out = dir.join("about.json");
         let path = out.to_string_lossy().into_owned();
-        let ran = about(manifest, &["--format", "json", "-o", &path]);
-        let text = ran.and_then(|()| Ok(std::fs::read_to_string(&out)?));
-        let _ = std::fs::remove_dir_all(&dir);
-        Ok(serde_json::from_str(&text?)?)
+        about(manifest, &["--format", "json", "-o", &path])?;
+        Ok(serde_json::from_str(&std::fs::read_to_string(&out)?)?)
     };
-    let app = json("crates/app/Cargo.toml")?;
-    let host = json("crates/video-host/Cargo.toml")?;
-    let mut text = std::fs::read_to_string(root().join(LICENSES))?;
-    text.push_str(&host_only_licenses(&app, &host));
-    std::fs::write(root().join(LICENSES), text)?;
-    println!("wrote {LICENSES}");
-    Ok(())
+    let result = (|| -> Result<()> {
+        about(
+            "crates/app/Cargo.toml",
+            &["-o", &generated_path, "about.hbs"],
+        )?;
+        let app = json("crates/app/Cargo.toml")?;
+        let host = json("crates/video-host/Cargo.toml")?;
+        // Some crates' license files carry Windows line endings; keep the checked-in file LF.
+        let mut text = std::fs::read_to_string(&generated)?.replace("\r\n", "\n");
+        text.push_str(&host_only_licenses(&app, &host));
+        let path = root().join(LICENSES);
+        if std::fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+            println!("{LICENSES} is up to date");
+        } else {
+            std::fs::write(&path, text)?;
+            println!("wrote {LICENSES}");
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
 }
 
 /// The section of `THIRD_PARTY_LICENSES.md` for the crates in cargo-about's `host` listing
