@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use arke_core::net::Partition;
@@ -147,14 +147,17 @@ fn from_lsblk() -> io::Result<Vec<Partition>> {
             .and_then(mounts::space)
             .map(|(free, _)| free);
         let label = row.get("LABEL").cloned().unwrap_or_default();
+        // Without UDisks' hints, these are the helper volumes the desktop hides.
+        if matches!(label.as_str(), "EFI" | "ESP" | "SWAP")
+            || fs == "vfat"
+            || (fs == "ntfs" && label.is_empty() && total < 10 * 1024 * 1024 * 1024)
+        {
+            continue;
+        }
         out.push(Partition {
             id: name.clone(),
             device: format!("/dev/{name}"),
-            label: if label.is_empty() {
-                name.clone()
-            } else {
-                label
-            },
+            label,
             fs_type: fs.to_owned(),
             total,
             free,
@@ -165,12 +168,38 @@ fn from_lsblk() -> io::Result<Vec<Partition>> {
     Ok(out)
 }
 
+/// Whether a mount point is a user volume, as the desktop's computer view treats it. System
+/// mounts such as `/boot`, `/boot/efi` and `/backup` are left out; `sdb5` mounted at `/data` is
+/// the data disk, not a system mount.
+fn user_volume_mount(point: &Path) -> bool {
+    point == Path::new("/")
+        || point == Path::new("/data")
+        || point.starts_with("/media")
+        || point.starts_with("/run/media")
+        || point.starts_with("/mnt")
+        || point.starts_with("/home")
+}
+
+/// The same filter Kylin and other desktops apply: user volumes with a mountable file system,
+/// mounted where a user browses or not mounted at all.
+pub fn is_user_volume(part: &Partition) -> bool {
+    if part.fs_type.is_empty()
+        || SKIP_FS.contains(&part.fs_type.as_str())
+        || part.device.starts_with("/dev/loop")
+        || part.device.starts_with("/dev/ram")
+    {
+        return false;
+    }
+    part.mount_point.as_deref().is_none_or(user_volume_mount)
+}
+
 /// All partitions, using UDisks when the desktop service answers, then `lsblk`.
 pub fn list() -> io::Result<Vec<Partition>> {
-    match udisks::partitions() {
-        Ok(parts) if !parts.is_empty() => Ok(parts),
-        _ => from_lsblk(),
-    }
+    let parts = match udisks::partitions() {
+        Ok(parts) if !parts.is_empty() => parts,
+        _ => from_lsblk()?,
+    };
+    Ok(parts.into_iter().filter(is_user_volume).collect())
 }
 
 /// Opens a partition: reuse its mount point, ask UDisks to mount it, or fall back to
@@ -232,6 +261,26 @@ mod tests {
         assert_eq!(row.get("LABEL").unwrap(), "系统");
         assert_eq!(row.get("FSTYPE").unwrap(), "ntfs");
         assert_eq!(row.get("MOUNTPOINT").unwrap(), "");
+    }
+
+    #[test]
+    fn only_user_volumes_are_listed() {
+        let volume = |mount: Option<&str>| arke_core::net::Partition {
+            id: "sda9".into(),
+            device: "/dev/sda9".into(),
+            label: String::new(),
+            fs_type: "ext4".into(),
+            total: 1,
+            free: None,
+            mount_point: mount.map(std::path::PathBuf::from),
+            mountable: true,
+        };
+        assert!(super::is_user_volume(&volume(None)));
+        assert!(super::is_user_volume(&volume(Some("/media/btwise/Data"))));
+        assert!(super::is_user_volume(&volume(Some("/data"))));
+        assert!(super::is_user_volume(&volume(Some("/"))));
+        assert!(!super::is_user_volume(&volume(Some("/boot"))));
+        assert!(!super::is_user_volume(&volume(Some("/backup"))));
     }
 
     #[test]

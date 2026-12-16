@@ -1087,3 +1087,68 @@ path.network:
   fr: Network
   ko: Network
   th: Network
+
+computer.system_drive:
+  en: "System"
+  zh-TW: "系統盤"
+  zh-CN: "系统盘"
+  de: "System"
+  es: "System"
+  pt-BR: "System"
+  ja: "System"
+  ru: "System"
+  fr: "System"
+  ko: "System"
+  th: "System"
+
+computer.data_drive:
+  en: "Data"
+  zh-TW: "資料盤"
+  zh-CN: "数据盘"
+  de: "Data"
+  es: "Data"
+  pt-BR: "Data"
+  ja: "Data"
+  ru: "Data"
+  fr: "Data"
+  ko: "Data"
+  th: "Data"
+
+computer.generic_volume:
+  en: "%{size} Volume"
+  zh-TW: "%{size} 卷"
+  zh-CN: "%{size} 卷"
+  de: "%{size} Volume"
+  es: "%{size} Volume"
+  pt-BR: "%{size} Volume"
+  ja: "%{size} Volume"
+  ru: "%{size} Volume"
+  fr: "%{size} Volume"
+  ko: "%{size} Volume"
+  th: "%{size} Volume"
+
+computer.space:
+  en: "%{used}/%{total}"
+  zh-TW: "%{used}/%{total}"
+  zh-CN: "%{used}/%{total}"
+  de: "%{used}/%{total}"
+  es: "%{used}/%{total}"
+  pt-BR: "%{used}/%{total}"
+  ja: "%{used}/%{total}"
+  ru: "%{used}/%{total}"
+  fr: "%{used}/%{total}"
+  ko: "%{used}/%{total}"
+  th: "%{used}/%{total}"
+
+computer.needs_mount:
+  en: "Mount the partition first"
+  zh-TW: "需要首先掛載分割區"
+  zh-CN: "需要首先挂载分区"
+  de: "Mount the partition first"
+  es: "Mount the partition first"
+  pt-BR: "Mount the partition first"
+  ja: "Mount the partition first"
+  ru: "Mount the partition first"
+  fr: "Mount the partition first"
+  ko: "Mount the partition first"
+  th: "Mount the partition first"

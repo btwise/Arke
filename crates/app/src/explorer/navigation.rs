@@ -62,9 +62,16 @@ impl Explorer {
     /// `\server\share`), or the name given to a mapped drive or network place.
     pub(crate) fn folder_title(&self) -> SharedString {
         match self.display_path() {
-            Some(p) => crate::place_names::shown_name(&self.display.place_names, p)
-                .unwrap_or_else(|| tab_title_for(p))
-                .into(),
+            Some(p) => {
+                // The computer browser is a virtual folder with no directory name to borrow.
+                #[cfg(target_os = "linux")]
+                if arke_core::net::is_computer_root(p) {
+                    return t!("sidebar.this_pc").into_owned().into();
+                }
+                crate::place_names::shown_name(&self.display.place_names, p)
+                    .unwrap_or_else(|| tab_title_for(p))
+                    .into()
+            }
             None => "Arke".into(),
         }
     }

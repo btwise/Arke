@@ -56,6 +56,8 @@ struct Block {
     device: String,
     /// Whether UDisks exposes a `Filesystem` interface (it can be mounted when it has one).
     filesystem: bool,
+    /// `HintIgnore`: EFI system partitions and tiny helper volumes the desktop hides.
+    hint_ignore: bool,
 }
 
 /// A physical drive.
@@ -225,6 +227,7 @@ fn model(objects: &Objects) -> Model {
                 },
                 device: byte_string(block, "Device"),
                 filesystem: interfaces.contains_key(FILESYSTEM),
+                hint_ignore: flag(block, "HintIgnore"),
             });
         }
     }
@@ -701,6 +704,7 @@ pub fn partitions() -> io::Result<Vec<Partition>> {
     for block in &model.blocks {
         if !block.filesystem
             || block.encrypted
+            || block.hint_ignore
             || block.device.is_empty()
             || block.size == 0
             || block.device.starts_with("/dev/loop")

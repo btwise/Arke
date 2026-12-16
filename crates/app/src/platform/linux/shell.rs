@@ -9,12 +9,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use arke_core::net::{self, Partition};
 use arke_platform::linux::apps::{self, DesktopEntry};
 use arke_platform::linux::desktop_entry;
 use arke_platform::linux::file_actions::{self, Catalog, Launch, Probe};
 use arke_platform::linux::file_manager;
 use arke_platform::linux::mime::{self, MimeDb};
 use arke_platform::linux::mounts::{self, Mount};
+use arke_platform::linux::partitions;
 use arke_platform::linux::terminal::Terminal;
 use arke_platform::linux::time::{LocalTime, local_time};
 use arke_platform::linux::user_dirs::{UserDir, user_dir};
@@ -165,6 +167,52 @@ fn drive_places(all: &[Mount], home: &Path) -> Vec<Place> {
                 label,
                 path: mount.point.clone(),
                 kind: PlaceKind::Drive { remote, space },
+            }
+        })
+        .collect()
+}
+
+/// The computer view's user volumes as sidebar drives: the root and `/data` first, then the
+/// disks in enumeration order. Unmounted partitions point at `computer://<id>` and mount when
+/// opened; mounted ones keep their real path so eject and drive jobs still work.
+fn partition_places(parts: &[Partition]) -> Vec<Place> {
+    let mut parts: Vec<&Partition> = parts.iter().collect();
+    parts.sort_by_key(|part| {
+        let rank = if part.mount_point.as_deref() == Some(Path::new("/")) {
+            0
+        } else if part.mount_point.as_deref() == Some(Path::new("/data")) {
+            1
+        } else {
+            2
+        };
+        (rank, part.id.len(), part.id.as_str())
+    });
+    parts
+        .into_iter()
+        .map(|part| {
+            let base = net::partition_display_label(part);
+            let system_disk = part.mount_point.as_deref() == Some(Path::new("/"));
+            let data_disk = part.mount_point.as_deref() == Some(Path::new("/data"));
+            let label = if system_disk || data_disk {
+                base
+            } else {
+                format!("{base} ({})", part.device)
+            };
+            let (path, space) = match (&part.mount_point, part.free) {
+                (Some(point), Some(free)) => (point.clone(), Some((free, part.total))),
+                (Some(point), None) => (point.clone(), Some((0, part.total))),
+                (None, _) => (
+                    PathBuf::from(format!("{}{}", net::COMPUTER_ROOT, part.id)),
+                    None,
+                ),
+            };
+            Place {
+                label,
+                path,
+                kind: PlaceKind::Drive {
+                    remote: false,
+                    space,
+                },
             }
         })
         .collect()
@@ -483,7 +531,12 @@ impl Shell for SystemShell {
         read_actions_soon();
         let home = arke_platform::paths::home();
         let mut places = folder_places(&home);
-        places.extend(drive_places(&mounts::mounts(), &home));
+        // The desktop's own volume list, so the sidebar and the computer view show the same
+        // eleven user volumes. Keep the mount table as the fallback when there is no disk service.
+        match partitions::list() {
+            Ok(parts) if !parts.is_empty() => places.extend(partition_places(&parts)),
+            _ => places.extend(drive_places(&mounts::mounts(), &home)),
+        }
         // Network shares mounted through GVfs (by this dialog or the desktop) appear here as
         // remote drives, the way mapped drives do in This PC on Windows. Skip paths already listed
         // from mountinfo, so a share mounted both ways shows only once.

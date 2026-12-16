@@ -819,6 +819,26 @@ impl Explorer {
                         .text_color(theme::text_subtle())
                         .child(subtitle.to_owned())
                 }))
+                .children(
+                    entry
+                        .usage()
+                        .and_then(|(free, total)| (total > 0).then_some((free, total)))
+                        .map(|(free, total)| {
+                            let used = 1. - free as f32 / total as f32;
+                            div()
+                                .w(theme::s_24())
+                                .h(theme::s_4())
+                                .rounded(theme::R_FULL)
+                                .bg(theme::wash_strong())
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(gpui::relative(used.clamp(0., 1.)))
+                                        .rounded(theme::R_FULL)
+                                        .bg(theme::usage_fill(used)),
+                                )
+                        }),
+                )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {

@@ -280,46 +280,41 @@ pub fn computer_target(path: &Path) -> Option<ComputerTarget> {
     Some(ComputerTarget::Partition(id.to_owned()))
 }
 
+/// The name the desktop gives a user volume: the root and `/data` have their own names, an
+/// unlabelled volume is named by its size, and everything else keeps UDisks' label.
+pub fn partition_display_label(part: &Partition) -> String {
+    if part.mount_point.as_deref() == Some(Path::new("/")) {
+        return t!("computer.system_drive").into_owned();
+    }
+    if part.mount_point.as_deref() == Some(Path::new("/data")) {
+        return t!("computer.data_drive").into_owned();
+    }
+    if !part.label.is_empty() {
+        return part.label.clone();
+    }
+    let gib = part.total / (1024 * 1024 * 1024);
+    let size = if gib >= 1 {
+        format!("{gib} GB")
+    } else {
+        format_size(part.total)
+    };
+    t!("computer.generic_volume", size = size).into_owned()
+}
+
 /// The partitions as folder entries with a drive icon. Each entry's `name` is its path token;
-/// the volume label is its shown name, and capacity/device/mount state its second line.
+/// the volume's desktop label, space line and usage bar follow from the other fields.
 pub fn partition_entries(parts: &[Partition]) -> Vec<Entry> {
     parts
         .iter()
         .map(|part| {
-            let label = if part.label.is_empty() {
-                part.id.clone()
-            } else {
-                part.label.clone()
-            };
-            let subtitle = match (part.mount_point.is_some(), part.free, part.mountable) {
-                (true, Some(free), true) => t!(
-                    "computer.subtitle_mounted",
-                    space = t!(
-                        "home.space",
-                        free = format_size(free),
-                        total = format_size(part.total)
-                    )
-                    .into_owned(),
-                    device = part.device.as_str()
+            let subtitle = match part.free {
+                Some(free) => t!(
+                    "computer.space",
+                    used = format_size(part.total.saturating_sub(free)),
+                    total = format_size(part.total)
                 )
                 .into_owned(),
-                (true, _, _) => t!(
-                    "computer.subtitle_total",
-                    total = format_size(part.total),
-                    device = part.device.as_str()
-                )
-                .into_owned(),
-                (false, _, true) => t!(
-                    "computer.subtitle_unmounted",
-                    total = format_size(part.total),
-                    device = part.device.as_str()
-                )
-                .into_owned(),
-                (false, _, false) => t!(
-                    "computer.subtitle_unmountable",
-                    device = part.device.as_str()
-                )
-                .into_owned(),
+                None => t!("computer.needs_mount").into_owned(),
             };
             let mut entry = Entry::new(
                 part.id.as_str(),
@@ -328,7 +323,8 @@ pub fn partition_entries(parts: &[Partition]) -> Vec<Entry> {
                 None,
                 FILE_ATTRIBUTE_DIRECTORY,
             )
-            .with_subtitle(label, subtitle);
+            .with_subtitle(partition_display_label(part), subtitle)
+            .with_usage(part.free, part.total);
             entry.sort_key = entry.shown_name().to_lowercase().into();
             entry
         })
@@ -853,8 +849,15 @@ mod tests {
         assert_eq!(entries[0].shown_name(), "Boot");
         assert!(entries[0].subtitle().unwrap().contains("/dev/sda2"));
         assert_eq!(entries[0].size, 100);
-        assert_eq!(entries[1].shown_name(), "sda1");
-        assert!(entries[1].subtitle().unwrap().contains("Not mounted"));
+        assert!(entries[1].shown_name().contains("200 GB"));
+        assert!(
+            entries[1]
+                .subtitle()
+                .unwrap()
+                .contains("Mount the partition first")
+        );
+        assert_eq!(entries[0].usage(), Some((40, 100)));
+        assert_eq!(entries[1].usage(), Some((0, 0)));
         for entry in &entries {
             assert_ne!(entry.attributes & crate::entry::VIRTUAL_DRIVE, 0);
         }

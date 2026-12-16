@@ -189,15 +189,23 @@ impl Entry {
         }
     }
 
-    /// A virtual drive's second line: capacity, device name, or why it can't be opened.
+    /// A virtual drive's second line: space, device name, or why it can't be opened.
     pub fn subtitle(&self) -> Option<&str> {
         if self.attributes & VIRTUAL_DRIVE == 0 {
             return None;
         }
-        self.shown
-            .as_deref()?
-            .split_once('\n')
-            .map(|(_, subtitle)| subtitle)
+        self.shown.as_deref()?.lines().nth(1)
+    }
+
+    /// A virtual drive's free and total bytes, when known. Its third line is a compact
+    /// `free/total` pair so no extra field is needed on every real directory entry.
+    pub fn usage(&self) -> Option<(u64, u64)> {
+        if self.attributes & VIRTUAL_DRIVE == 0 {
+            return None;
+        }
+        let line = self.shown.as_deref()?.lines().nth(2)?;
+        let (free, total) = line.split_once('/')?;
+        Some((free.parse().ok()?, total.parse().ok()?))
     }
 
     /// A drive in a virtual folder: `name` stays the path token; `label` is shown as its name and
@@ -211,6 +219,19 @@ impl Entry {
         let text: Arc<str> = format!("{}\n{}", label.into(), subtitle.into()).into();
         self.shown = Some(text);
         self.attributes |= VIRTUAL_DRIVE;
+        self
+    }
+
+    /// Adds the usage line a drive tile draws as a bar. Called only on virtual drives.
+    #[must_use]
+    pub fn with_usage(mut self, free: Option<u64>, total: u64) -> Self {
+        let line = match free {
+            Some(free) if total > 0 => format!("{free}/{total}"),
+            _ => "0/0".to_owned(),
+        };
+        if let Some(text) = self.shown.as_deref() {
+            self.shown = Some(format!("{text}\n{line}").into());
+        }
         self
     }
 
