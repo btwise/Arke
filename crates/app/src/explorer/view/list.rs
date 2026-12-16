@@ -774,14 +774,9 @@ impl Explorer {
         self.render_tile_rows(rows, row_h, focused, cx)
     }
 
-    /// The desktop's own hard disk picture for a volume in the computer browser: the blue drive
-    /// with its connector and status light, as the file manager draws it.
+    /// The desktop's own hard disk picture for a volume in the computer browser.
     fn partition_drive_visual(size: gpui::Pixels) -> AnyElement {
-        svg()
-            .path(Icon::DriveHd.path())
-            .size(size)
-            .flex_none()
-            .into_any_element()
+        crate::assets::drive_hd(size)
     }
 
     /// A tile's name (two lines at most), or its rename box: the whole name on as many lines as

@@ -1,11 +1,32 @@
 //! The icons, from arke-ui, plus the colored place icon, which draws a plain folder as the file
 //! list does (`explorer::kind_icon`).
 
+use std::sync::{Arc, LazyLock};
+
 use arke_core::filetype::FileKind;
 pub(crate) use arke_ui::assets::{Assets, Icon, RING_TRACK, ring_arc};
-use gpui::{AnyElement, Hsla, IntoElement, ParentElement, Pixels, Styled, div, svg};
+use gpui::{
+    AnyElement, Hsla, Image, ImageFormat, IntoElement, ParentElement, Pixels, Styled, div, img, svg,
+};
 
 use crate::theme;
+
+/// The desktop's own local hard disk picture, for volume cards in Linux's computer browser
+/// (UKUI icon theme's 256 px `drive-harddisk-solidstate.png`, GPL-3.0; see NOTICE).
+static DRIVE_HD: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    Arc::new(Image::from_bytes(
+        ImageFormat::Png,
+        include_bytes!("../assets/icons/drive-hd.png").to_vec(),
+    ))
+});
+
+/// The drive picture drawn at `size`.
+pub(crate) fn drive_hd(size: Pixels) -> AnyElement {
+    img(DRIVE_HD.clone())
+        .size(size)
+        .flex_none()
+        .into_any_element()
+}
 
 /// The padlock File Explorer puts on a BitLocker drive that is locked (#623): a small lock on a
 /// rounded patch of the surface colour, over the drive icon's bottom-right corner. `icon` is the

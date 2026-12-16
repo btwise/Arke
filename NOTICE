@@ -8,7 +8,7 @@ See LICENSE for the full text.
 If you distribute a modified version, keep this notice and state that you changed it, as section 5
 of the license requires.
 
-The hard disk icon of Linux's computer view (`crates/ui/assets/icons/drive-hd.svg`) is
-`drive-harddisk-solidstate.svg` from the UKUI icon theme (`ukui-icon-theme-default`,
+The hard disk icon of Linux's computer view (`crates/app/assets/icons/drive-hd.png`) is
+`drive-harddisk-solidstate.png` (256 px) from the UKUI icon theme (`ukui-icon-theme-default`,
 part of ubuntukylin-theme), Copyright (C) 2014 National University of Defense Technology (NUDT)
 & Kylin Ltd, licensed under the GNU General Public License, version 3.
