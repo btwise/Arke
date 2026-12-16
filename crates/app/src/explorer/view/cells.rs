@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::entry::VIRTUAL_DRIVE;
+#[cfg(not(target_os = "linux"))]
 use arke_core::file_look::Look;
 use arke_core::filetype::{FileKind, file_kind};
 use arke_core::format::format_size_column;
@@ -734,15 +735,23 @@ pub(crate) fn kind_icon(kind: FileKind, size: Pixels) -> AnyElement {
             .child(layer(Icon::FolderLgLip, lip))
             .into_any_element();
     }
+    // Linux: the distribution's icon theme, by the kind when no extension is known.
+    #[cfg(target_os = "linux")]
+    return crate::file_icons::theme_icon(kind, "", size);
+    #[cfg(not(target_os = "linux"))]
     crate::file_icons::icon(Look::of(kind, ""), size)
 }
 
 /// The icon of a file of `kind` with the lowercase extension `ext`, which tells formats sharing a
-/// kind apart ([`Look`]); a folder's for a folder.
+/// kind apart (`Look`); a folder's for a folder.
 pub(crate) fn typed_icon(kind: FileKind, ext: &str, size: Pixels) -> AnyElement {
     if kind == FileKind::Folder {
         return kind_icon(kind, size);
     }
+    // Linux: the distribution's icon theme's MIME icon for the type.
+    #[cfg(target_os = "linux")]
+    return crate::file_icons::theme_icon(kind, ext, size);
+    #[cfg(not(target_os = "linux"))]
     crate::file_icons::icon(Look::of(kind, ext), size)
 }
 

@@ -52,9 +52,11 @@
 mod plural;
 
 // The design system and widgets live in arke-ui; they keep their paths here (`crate::theme`).
+#[cfg(not(target_os = "linux"))]
+use arke_ui::file_art;
 use arke_ui::{
-    a11y, chrome, components, file_art, keynav, motion, popup, reorder, scrollbar, slider,
-    splitter, text_input, theme,
+    a11y, chrome, components, keynav, motion, popup, reorder, scrollbar, slider, splitter,
+    text_input, theme,
 };
 
 mod api;
@@ -677,6 +679,9 @@ fn app_main(mut args: Args) {
         }
         if !benchmarking {
             prewarm_shell_host();
+            // Linux: the icon theme and MIME database, so the first file icon doesn't wait on them.
+            #[cfg(target_os = "linux")]
+            crate::file_icons::warm();
             // What the system drive's Recycle Bin holds, for the first delete (#379).
             platform::sys::warm_up_recycle_bin();
             // How pinned Windows commands looked, for the first menu (#278).

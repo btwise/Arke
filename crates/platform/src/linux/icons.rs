@@ -376,27 +376,53 @@ fn chosen_theme(bases: &[PathBuf]) -> String {
     let desktops = super::xdg::current_desktops();
     let config = super::xdg::config_dirs();
     let kde = desktops.iter().any(|d| d == "kde");
+    let ukui = desktops.iter().any(|d| d == "ukui");
     let from_kde = || kde_icon_theme(&config);
     let from_gnome = || portal_icon_theme(&desktops);
     let from_gtk = || gtk_icon_theme(&config);
-    let asked: [&dyn Fn() -> Option<String>; 3] = if kde {
-        [&from_kde, &from_gnome, &from_gtk]
+    let from_ukui = || ukui_icon_theme(&desktops);
+    let asked: Vec<&dyn Fn() -> Option<String>> = if kde {
+        vec![&from_kde, &from_gnome, &from_gtk]
+    } else if ukui {
+        // UKUI (Kylin) keeps its own setting; the GNOME portal setting is missing or Adwaita.
+        vec![&from_ukui, &from_gnome, &from_gtk, &from_kde]
     } else {
-        [&from_gnome, &from_gtk, &from_kde]
+        vec![&from_gnome, &from_gtk, &from_kde]
     };
     if let Some(name) = asked.iter().filter_map(|ask| ask()).find(|n| installed(n)) {
         return name;
     }
-    let defaults = if kde {
-        ["breeze", "Adwaita"]
+    let defaults: &[&str] = if kde {
+        &["breeze", "Adwaita"]
+    } else if ukui {
+        &["ukui-icon-theme-default", "Adwaita", "breeze"]
     } else {
-        ["Adwaita", "breeze"]
+        &["Adwaita", "breeze"]
     };
     defaults
-        .into_iter()
+        .iter()
+        .copied()
         .find(|n| installed(n))
         .unwrap_or(HICOLOR)
         .to_owned()
+}
+
+/// The icon theme UKUI (Kylin's desktop) names in its own `org.ukui.style` GSettings schema,
+/// read with `gsettings` since UKUI has no portal setting for it.
+fn ukui_icon_theme(desktops: &[String]) -> Option<String> {
+    if !desktops.iter().any(|d| d == "ukui") {
+        return None;
+    }
+    let out = std::process::Command::new("gsettings")
+        .args(["get", "org.ukui.style", "icon-theme-name"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    let name = text.trim().trim_matches(['\'', '"']).trim();
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// The icon theme GNOME's settings name (on Cinnamon its own first), through the desktop portal.
@@ -821,5 +847,11 @@ mod tests {
             Some("/opt/app/icon one.png")
         );
         assert_eq!(desktop_file_icon("[Desktop Action a]\nIcon=x\n"), None);
+    }
+
+    #[test]
+    #[ignore = "reads the desktop's icon theme"]
+    fn the_installed_theme_is_chosen() {
+        println!("theme: {}", super::chosen_theme(&super::base_dirs()));
     }
 }
