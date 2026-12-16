@@ -60,8 +60,13 @@ pub(crate) enum NetDialogKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogEvent {
-    /// Connected; the share or URI that was connected, so the workspace can open its mount point.
-    Connected(PathBuf),
+    /// Connected: the location that was connected, so the workspace can open its mount point,
+    /// and on Windows `not_remembered`: "Remember my credentials" was ticked and Windows refused
+    /// to save them (its error code).
+    Connected {
+        target: PathBuf,
+        not_remembered: Option<u32>,
+    },
     /// Connected to an SFTP or WebDAV server; `save` adds it to the sidebar.
     RemoteConnected { place: RemotePlace, save: bool },
     /// Canceled or closed
@@ -499,7 +504,12 @@ impl NetDialog {
                 this.busy = false;
                 this.clear_password(cx);
                 match result {
-                    Ok(()) => cx.emit(NetDialogEvent::Connected(connected)),
+                    // Connected either way; when Windows wouldn't keep the credentials the window
+                    // that receives this says so after it has closed the dialog.
+                    Ok(not_remembered) => cx.emit(NetDialogEvent::Connected {
+                        target: connected,
+                        not_remembered,
+                    }),
                     Err(why) => {
                         this.error = Some(
                             if why.is_empty() {

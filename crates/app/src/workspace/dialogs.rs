@@ -202,7 +202,10 @@ impl Workspace {
                 );
             }
             NetDialogEvent::UseSystemDialog => self.system_drive_dialog(true, window, cx),
-            NetDialogEvent::Connected(target) => {
+            NetDialogEvent::Connected {
+                target,
+                not_remembered,
+            } => {
                 // Reload the sidebar drives and open the location: in the tab that asked to sign
                 // in, or in the active tab when the dialog was opened on its own (the sidebar's
                 // "+"). On Linux the share is mounted as a path, so the URI must be turned into
@@ -211,6 +214,10 @@ impl Workspace {
                 #[cfg(target_os = "linux")]
                 let target = arke_platform::linux::net::mounted_point(target)
                     .unwrap_or_else(|| target.clone());
+                let view = slot
+                    .after
+                    .as_ref()
+                    .map_or_else(|| self.active_view().clone(), |(view, _)| view.clone());
                 if let Some((view, path)) = slot.after {
                     #[cfg(target_os = "linux")]
                     let path = arke_platform::linux::net::mounted_point(&path).unwrap_or(path);
@@ -224,6 +231,15 @@ impl Workspace {
                     });
                     #[cfg(not(target_os = "linux"))]
                     let _ = target;
+                }
+                // Connected all the same; the error line says what didn't work (after the
+                // navigation, which clears it).
+                if let Some(code) = *not_remembered {
+                    let text = rust_i18n::t!("net.not_remembered", code = code).into_owned();
+                    view.update(cx, |v, cx| {
+                        v.error = Some(text);
+                        cx.notify();
+                    });
                 }
             }
             NetDialogEvent::RemoteConnected { place, save } => {

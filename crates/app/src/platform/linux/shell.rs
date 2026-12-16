@@ -1273,9 +1273,10 @@ impl Shell for SystemShell {
 
     /// Mounts an SMB/SFTP/WebDAV share the Linux desktop way (GVfs over D-Bus), with no drive
     /// letter. Background thread; the password is used for this one call only.
-    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<(), ShellError> {
+    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<Option<u32>, ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
-        Ok(arke_platform::linux::net::connect(request)?)
+        arke_platform::linux::net::connect(request)?;
+        Ok(None)
     }
 
     /// Unmounts a GVfs-mounted network location. Background thread.
