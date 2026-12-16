@@ -579,9 +579,50 @@ impl Explorer {
         });
     }
 
-    /// Arke's own Properties window for `targets` (full path, whether it is a folder).
+    /// Arke's own Properties window for `targets` (full path, whether it is a folder). A volume
+    /// of Linux's computer browser opens as what it is: a mounted one as its mount point's
+    /// Properties, an unmounted one as the partition's own facts window.
     pub(crate) fn open_properties(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
         let services = self.services.clone();
+        #[cfg(target_os = "linux")]
+        if let [(path, _)] = targets.as_slice()
+            && let Some(arke_core::net::ComputerTarget::Partition(id)) =
+                arke_core::net::computer_target(path)
+        {
+            let fallback = targets.clone();
+            let (tx, rx) = flume::bounded(1);
+            spawn_thread("partition-properties", move || {
+                let part = arke_platform::linux::partitions::list()
+                    .ok()
+                    .and_then(|parts| parts.into_iter().find(|p| p.id == id));
+                let _ = tx.send(part);
+            });
+            cx.spawn(async move |this, cx| {
+                let found = rx.recv_async().await.ok().flatten();
+                let _ = this.update(cx, |_, cx| {
+                    cx.defer(move |cx| {
+                        match found {
+                            Some(part) => match &part.mount_point {
+                                Some(mount) => {
+                                    crate::properties::open(
+                                        services,
+                                        vec![(mount.clone(), true)],
+                                        cx,
+                                    );
+                                }
+                                None => crate::partition_props::open(part.clone(), cx),
+                            },
+                            // The disk service didn't answer: show what there is, as before.
+                            None => {
+                                crate::properties::open(services, fallback, cx);
+                            }
+                        }
+                    });
+                });
+            })
+            .detach();
+            return;
+        }
         // Opened once the menu or key press that asked for it is done with this window.
         cx.defer(move |cx| {
             crate::properties::open(services, targets, cx);

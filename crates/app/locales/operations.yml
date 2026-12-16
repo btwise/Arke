@@ -3878,3 +3878,81 @@ elevate.polkit_message:
   fr: "Arke a besoin de l'autorisation d'administrateur pour modifier des fichiers que seul un administrateur peut modifier"
   ko: "관리자만 변경할 수 있는 파일을 변경하려면 Arke에 관리자 권한이 필요합니다"
   th: "Arke ต้องใช้สิทธิ์ผู้ดูแลระบบเพื่อเปลี่ยนแปลงไฟล์ที่มีเพียงผู้ดูแลระบบเท่านั้นที่เปลี่ยนแปลงได้"
+
+partition.name:
+  en: Volume name
+  zh-TW: 磁碟區名稱
+  zh-CN: 分区名
+  de: Volume name
+  es: Volume name
+  pt-BR: Volume name
+  ja: Volume name
+  ru: Volume name
+  fr: Volume name
+  ko: Volume name
+  th: Volume name
+
+partition.device:
+  en: Device
+  zh-TW: 裝置
+  zh-CN: 设备
+  de: Device
+  es: Device
+  pt-BR: Device
+  ja: Device
+  ru: Device
+  fr: Device
+  ko: Device
+  th: Device
+
+partition.mount_point:
+  en: Mount point
+  zh-TW: 掛載點
+  zh-CN: 挂载点
+  de: Mount point
+  es: Mount point
+  pt-BR: Mount point
+  ja: Mount point
+  ru: Mount point
+  fr: Mount point
+  ko: Mount point
+  th: Mount point
+
+partition.not_mounted:
+  en: Not mounted
+  zh-TW: 未掛載
+  zh-CN: 未挂载
+  de: Not mounted
+  es: Not mounted
+  pt-BR: Not mounted
+  ja: Not mounted
+  ru: Not mounted
+  fr: Not mounted
+  ko: Not mounted
+  th: Not mounted
+
+partition.used_space:
+  en: Used space
+  zh-TW: 已用空間
+  zh-CN: 使用空间
+  de: Used space
+  es: Used space
+  pt-BR: Used space
+  ja: Used space
+  ru: Used space
+  fr: Used space
+  ko: Used space
+  th: Used space
+
+partition.remaining:
+  en: Free space
+  zh-TW: 剩餘空間
+  zh-CN: 剩余空间
+  de: Free space
+  es: Free space
+  pt-BR: Free space
+  ja: Free space
+  ru: Free space
+  fr: Free space
+  ko: Free space
+  th: Free space

@@ -257,6 +257,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     path_bar::bind_keys(cx);
     view::toasts::bind_keys(cx);
     view::list::bind_failed_keys(cx);
+    crate::partition_props::bind_keys(cx);
     crate::properties::bind_keys(cx);
     let list = Some("FileList");
     let root = Some("Explorer");

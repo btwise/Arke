@@ -110,6 +110,7 @@ mod page_filter;
 mod palette;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
+mod partition_props;
 mod place_names;
 mod platform;
 mod prefs;
