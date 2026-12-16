@@ -3,6 +3,10 @@
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
+/// Set on a virtual entry that carries a second line of text ([`Entry::subtitle`]) and is drawn
+/// with a drive icon. Used by Linux's `computer://` view; no real file's attribute bits touch it.
+pub const VIRTUAL_DRIVE: u32 = 1 << 31;
+
 /// One directory entry. Names are `Arc<str>` so cloning the whole list only bumps refcounts.
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -163,17 +167,51 @@ impl Entry {
             .get_or_init(|| crate::collate::key(self.shown_name()))
     }
 
-    /// The name shown: the one `desktop.ini` gives (#370), else the file name.
+    /// The name shown: the one `desktop.ini` gives (#370), else the file name. A virtual drive
+    /// ([`VIRTUAL_DRIVE`]) keeps its first line here; lines after it are its subtitle.
     pub fn shown_name(&self) -> &str {
-        self.shown.as_deref().unwrap_or(&self.name)
+        let text = self.shown.as_deref().unwrap_or(&self.name);
+        if self.attributes & VIRTUAL_DRIVE != 0 {
+            text.split_once('\n').map_or(text, |(name, _)| name)
+        } else {
+            text
+        }
     }
 
     /// [`Self::shown_name`] in lowercase, as [`Self::sort_key`] is for the file name.
     pub fn shown_key(&self) -> std::borrow::Cow<'_, str> {
         match &self.shown {
+            Some(_) if self.attributes & VIRTUAL_DRIVE != 0 => {
+                std::borrow::Cow::Owned(self.shown_name().to_lowercase())
+            }
             Some(shown) => std::borrow::Cow::Owned(shown.to_lowercase()),
             None => std::borrow::Cow::Borrowed(&self.sort_key),
         }
+    }
+
+    /// A virtual drive's second line: capacity, device name, or why it can't be opened.
+    pub fn subtitle(&self) -> Option<&str> {
+        if self.attributes & VIRTUAL_DRIVE == 0 {
+            return None;
+        }
+        self.shown
+            .as_deref()?
+            .split_once('\n')
+            .map(|(_, subtitle)| subtitle)
+    }
+
+    /// A drive in a virtual folder: `name` stays the path token; `label` is shown as its name and
+    /// `subtitle` beneath it. No real directory entry takes this path.
+    #[must_use]
+    pub fn with_subtitle(
+        mut self,
+        label: impl Into<Arc<str>>,
+        subtitle: impl Into<Arc<str>>,
+    ) -> Self {
+        let text: Arc<str> = format!("{}\n{}", label.into(), subtitle.into()).into();
+        self.shown = Some(text);
+        self.attributes |= VIRTUAL_DRIVE;
+        self
     }
 
     /// The same item shown as `shown` (`None`: by its file name); it sorts by that name.

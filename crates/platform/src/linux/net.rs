@@ -22,7 +22,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use arke_core::net::{NetProbe, Reach, STYPE_DISKTREE, Share};
+use arke_core::net::{NetProbe, Partition, Reach, STYPE_DISKTREE, Share};
 use serde::Deserialize;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Type, Value};
 
@@ -1458,6 +1458,12 @@ impl NetProbe for LinuxNetProbe {
 
     fn servers(&self) -> std::io::Result<Vec<String>> {
         Ok(discover_servers())
+    }
+
+    /// Local partitions, including ones that are not mounted yet: UDisks2 first, `lsblk` when
+    /// the desktop service is absent. Touches the disk service; background thread.
+    fn partitions(&self) -> std::io::Result<Vec<Partition>> {
+        super::partitions::list()
     }
 }
 

@@ -849,3 +849,81 @@ net.nfs_denied:
   fr: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
   ko: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
   th: 'NFS server refused the connection. Allow this computer IP (or all hosts) in the NAS NFS share settings and re-apply the export; installing nfs-common also enables a kernel NFS mount as a fallback.'
+
+computer.subtitle_mounted:
+  en: "%{space} · %{device}"
+  zh-TW: "%{space} · %{device}"
+  zh-CN: "%{space} · %{device}"
+  de: "%{space} · %{device}"
+  es: "%{space} · %{device}"
+  pt-BR: "%{space} · %{device}"
+  ja: "%{space} · %{device}"
+  ru: "%{space} · %{device}"
+  fr: "%{space} · %{device}"
+  ko: "%{space} · %{device}"
+  th: "%{space} · %{device}"
+
+computer.subtitle_total:
+  en: "%{total} · %{device}"
+  zh-TW: "%{total} · %{device}"
+  zh-CN: "%{total} · %{device}"
+  de: "%{total} · %{device}"
+  es: "%{total} · %{device}"
+  pt-BR: "%{total} · %{device}"
+  ja: "%{total} · %{device}"
+  ru: "%{total} · %{device}"
+  fr: "%{total} · %{device}"
+  ko: "%{total} · %{device}"
+  th: "%{total} · %{device}"
+
+computer.subtitle_unmounted:
+  en: "Not mounted · %{total} · %{device}"
+  zh-TW: "未掛載 · %{total} · %{device}"
+  zh-CN: "未挂载 · %{total} · %{device}"
+  de: "Not mounted · %{total} · %{device}"
+  es: "Not mounted · %{total} · %{device}"
+  pt-BR: "Not mounted · %{total} · %{device}"
+  ja: "Not mounted · %{total} · %{device}"
+  ru: "Not mounted · %{total} · %{device}"
+  fr: "Not mounted · %{total} · %{device}"
+  ko: "Not mounted · %{total} · %{device}"
+  th: "Not mounted · %{total} · %{device}"
+
+computer.subtitle_unmountable:
+  en: "Cannot be mounted · %{total} · %{device}"
+  zh-TW: "無法掛載 · %{total} · %{device}"
+  zh-CN: "无法挂载 · %{total} · %{device}"
+  de: "Cannot be mounted · %{total} · %{device}"
+  es: "Cannot be mounted · %{total} · %{device}"
+  pt-BR: "Cannot be mounted · %{total} · %{device}"
+  ja: "Cannot be mounted · %{total} · %{device}"
+  ru: "Cannot be mounted · %{total} · %{device}"
+  fr: "Cannot be mounted · %{total} · %{device}"
+  ko: "Cannot be mounted · %{total} · %{device}"
+  th: "Cannot be mounted · %{total} · %{device}"
+
+computer.mounting:
+  en: "Mounting %{name}…"
+  zh-TW: "正在掛載 %{name}…"
+  zh-CN: "正在挂载 %{name}…"
+  de: "Mounting %{name}…"
+  es: "Mounting %{name}…"
+  pt-BR: "Mounting %{name}…"
+  ja: "Mounting %{name}…"
+  ru: "Mounting %{name}…"
+  fr: "Mounting %{name}…"
+  ko: "Mounting %{name}…"
+  th: "Mounting %{name}…"
+
+computer.mount_failed:
+  en: "Could not mount %{name}: %{error}"
+  zh-TW: "掛載 %{name} 失敗：%{error}"
+  zh-CN: "挂载 %{name} 失败：%{error}"
+  de: "Could not mount %{name}: %{error}"
+  es: "Could not mount %{name}: %{error}"
+  pt-BR: "Could not mount %{name}: %{error}"
+  ja: "Could not mount %{name}: %{error}"
+  ru: "Could not mount %{name}: %{error}"
+  fr: "Could not mount %{name}: %{error}"
+  ko: "Could not mount %{name}: %{error}"
+  th: "Could not mount %{name}: %{error}"

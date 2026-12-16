@@ -487,6 +487,12 @@ impl Job {
         if let Some(target) = crate::net::network_target(path) {
             return self.network_listing(path, target, network);
         }
+        // Linux's computer browser is another virtual folder: `computer://` lists the local
+        // partitions, mounted or not. Opening a partition is handled by the navigation layer.
+        #[cfg(target_os = "linux")]
+        if crate::net::is_computer_root(path) || crate::net::computer_target(path).is_some() {
+            return self.computer_listing(path);
+        }
         let server = self.probe.as_ref().zip(crate::net::share_server(path));
         let listed = match server {
             Some((probe, server)) => probe.shares(server).map(|shares| -> crate::fs::DirIter {
@@ -536,6 +542,33 @@ impl Job {
             Ok(entries) => Some((Box::new(entries.into_iter().map(Ok)), true)),
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
+                self.fail(path.to_path_buf(), error, kind);
+                None
+            }
+        }
+    }
+
+    /// Lists the local partitions of Linux's `computer://` through the probe. No directory to
+    /// watch, so the returned `true` keeps the listing service from starting one.
+    #[cfg(target_os = "linux")]
+    fn computer_listing(&self, path: &Path) -> Option<(crate::fs::DirIter, bool)> {
+        use crate::net::{ComputerTarget, computer_target, partition_entries};
+        let at_root = crate::net::is_computer_root(path);
+        let result: std::io::Result<Vec<Entry>> = if at_root {
+            match self.probe.as_deref() {
+                Some(probe) => probe.partitions().map(|parts| partition_entries(&parts)),
+                None => Err(unsupported("no partition probe")),
+            }
+        } else {
+            match computer_target(path) {
+                Some(ComputerTarget::Partition(_)) => Err(unsupported("not a folder")),
+                _ => Err(unsupported("not in the computer browser")),
+            }
+        };
+        match result {
+            Ok(entries) => Some((Box::new(entries.into_iter().map(Ok)), true)),
+            Err(err) => {
+                let (error, kind) = crate::net::describe(&err, false);
                 self.fail(path.to_path_buf(), error, kind);
                 None
             }

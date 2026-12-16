@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -19,6 +20,7 @@ use super::disks;
 use super::mounts::{self, Mount};
 use crate::disc::{DiscMedia, DriveFacts};
 use crate::error::EjectError;
+use arke_core::net::Partition;
 
 const NAME: &str = "org.freedesktop.UDisks2";
 const ROOT: &str = "/org/freedesktop/UDisks2";
@@ -44,6 +46,16 @@ struct Block {
     mounts: Vec<PathBuf>,
     /// Whether it is an encrypted device that can be locked.
     encrypted: bool,
+    /// `IdLabel`: the volume name, empty when it has none.
+    label: String,
+    /// `IdType`: the file system (`ext4`, `ntfs`, ...).
+    fs_type: String,
+    /// `Size`: the block device's size in bytes.
+    size: u64,
+    /// `Device`: `/dev/sda2` and friends.
+    device: String,
+    /// Whether UDisks exposes a `Filesystem` interface (it can be mounted when it has one).
+    filesystem: bool,
 }
 
 /// A physical drive.
@@ -119,6 +131,23 @@ fn object(props: &Props, name: &str) -> Option<String> {
     }
 }
 
+/// A `Device` property (`ay`): bytes that end with a NUL, as a string.
+fn byte_string(props: &Props, name: &str) -> String {
+    let Some(Value::Array(bytes)) = props.get(name).map(|v| &**v) else {
+        return String::new();
+    };
+    let bytes: Vec<u8> = bytes
+        .inner()
+        .iter()
+        .filter_map(|b| match b {
+            Value::U8(n) => Some(*n),
+            _ => None,
+        })
+        .take_while(|&n| n != 0)
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
 /// The paths of a `MountPoints` property: byte strings that end with a NUL.
 fn mount_points(props: &Props) -> Vec<PathBuf> {
     let Some(Value::Array(points)) = props.get("MountPoints").map(|v| &**v) else {
@@ -188,6 +217,14 @@ fn model(objects: &Objects) -> Model {
                 backing: object(block, "CryptoBackingDevice"),
                 mounts: interfaces.get(FILESYSTEM).map_or_default(mount_points),
                 encrypted: interfaces.contains_key(ENCRYPTED),
+                label: text(block, "IdLabel").unwrap_or_default().to_owned(),
+                fs_type: text(block, "IdType").unwrap_or_default().to_owned(),
+                size: match block.get("Size").map(|v| &**v) {
+                    Some(Value::U64(n)) => *n,
+                    _ => 0,
+                },
+                device: byte_string(block, "Device"),
+                filesystem: interfaces.contains_key(FILESYSTEM),
             });
         }
     }
@@ -637,4 +674,101 @@ mod tests {
             assert_eq!(is_optical_name(name), optical, "{name}");
         }
     }
+}
+
+/// File systems no desktop mounts as a volume: members of something else, or a locked device.
+const SKIP_FS: &[&str] = &[
+    "swap",
+    "crypto_LUKS",
+    "LVM2_member",
+    "LVM2_group",
+    "linux_raid_member",
+    "zfs_member",
+];
+/// File systems a Linux desktop usually shows but has no kernel mount helper for.
+const UNMOUNTABLE_FS: &[&str] = &["apfs"];
+
+fn bus_error(error: &zbus::Error) -> io::Error {
+    io::Error::other(error.to_string())
+}
+
+/// Every file system UDisks knows, mounted or not, for Linux's `computer://` view. A bus call:
+/// background thread. Systems without UDisks get the `lsblk` stand-in from [`super::partitions`].
+pub fn partitions() -> io::Result<Vec<Partition>> {
+    let bus = Connection::system().map_err(|e| bus_error(&e))?;
+    let model = model(&objects(&bus).map_err(|e| bus_error(&e))?);
+    let mut out = Vec::new();
+    for block in &model.blocks {
+        if !block.filesystem
+            || block.encrypted
+            || block.device.is_empty()
+            || block.size == 0
+            || block.device.starts_with("/dev/loop")
+            || SKIP_FS.contains(&block.fs_type.as_str())
+        {
+            continue;
+        }
+        let Some(id) = Path::new(&block.device).file_name() else {
+            continue;
+        };
+        let point = block.mounts.first().cloned();
+        let free = point
+            .as_deref()
+            .and_then(mounts::space)
+            .map(|(free, _)| free);
+        out.push(Partition {
+            id: id.to_string_lossy().into_owned(),
+            device: block.device.clone(),
+            label: block.label.clone(),
+            fs_type: block.fs_type.clone(),
+            total: block.size,
+            free,
+            mount_point: point,
+            mountable: !UNMOUNTABLE_FS.contains(&block.fs_type.as_str()),
+        });
+    }
+    Ok(out)
+}
+
+/// Mounts the partition `computer://<id>` stands for, or opens where it is already mounted.
+/// UDisks asks polkit for authorization, so Arke never sees an administrator password.
+pub fn mount_by_id(id: &str) -> io::Result<PathBuf> {
+    let bus = Connection::system().map_err(|e| bus_error(&e))?;
+    let before = model(&objects(&bus).map_err(|e| bus_error(&e))?);
+    let block = before
+        .blocks
+        .iter()
+        .find(|b| {
+            Path::new(&b.device)
+                .file_name()
+                .is_some_and(|name| name == id)
+        })
+        .ok_or_else(|| io::Error::other(format!("partition {id} is gone")))?;
+    if let Some(point) = block.mounts.first() {
+        return Ok(point.clone());
+    }
+    if !block.filesystem {
+        return Err(io::Error::other(
+            "this partition has no mountable file system",
+        ));
+    }
+    let path = block.path.clone();
+    let options: HashMap<&str, Value<'_>> = HashMap::new();
+    bus.call_method(
+        Some(NAME),
+        path.as_str(),
+        Some(FILESYSTEM),
+        "Mount",
+        &(options,),
+    )
+    .map_err(|e| bus_error(&e))?;
+    // UDisks answers with an object path for the volume; reading the model again gives the real
+    // directory both its own and other file managers will use.
+    let after = model(&objects(&bus).map_err(|e| bus_error(&e))?);
+    after
+        .blocks
+        .iter()
+        .find(|b| b.path == path)
+        .and_then(|b| b.mounts.first().cloned())
+        .ok_or_else(|| io::Error::other("UDisks mounted it but reported no mount point"))
 }

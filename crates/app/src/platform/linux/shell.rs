@@ -151,6 +151,14 @@ fn drive_places(all: &[Mount], home: &Path) -> Vec<Place> {
                     )
                 })
             };
+            // Show the device node beside the volume label: Linux has no drive letters, and
+            // that is how a user tells two similarly named partitions apart before ejecting.
+            let label = if !remote && mount.point != Path::new("/") && mount.source.starts_with('/')
+            {
+                format!("{label} ({})", mount.source)
+            } else {
+                label
+            };
             // A share that doesn't answer would hold up the list, as on Windows.
             let space = (!remote).then(|| mounts::space(&mount.point)).flatten();
             Place {

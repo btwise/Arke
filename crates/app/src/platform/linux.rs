@@ -4,6 +4,7 @@
 
 mod admin;
 mod clipboard;
+pub(crate) mod computer_browse;
 mod drag_out;
 mod file_ops;
 pub(crate) mod http;

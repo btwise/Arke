@@ -237,15 +237,47 @@ fn network_collapses_to_its_heading(cx: &mut TestAppContext) {
     assert!(drawn(cx, &share));
 }
 
+/// On Linux, This PC's heading opens the partition browser in the view. Its chevron still only
+/// collapses the sidebar tree (the heading itself is not a toggle).
+#[gpui::test]
+fn this_pc_heading_opens_the_partition_browser(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    refresh(cx);
+    let at = bounds(cx, "this-pc-header").center();
+    click(cx, at);
+    let opened = ws.update(cx, |ws, cx| {
+        ws.active_view()
+            .read(cx)
+            .display_path()
+            .map(|path| path.to_path_buf())
+    });
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            opened.as_deref(),
+            Some(Path::new(arke_core::net::COMPUTER_ROOT)),
+            "the whole partition list opens in the view"
+        );
+    } else {
+        assert_ne!(
+            opened.as_deref(),
+            Some(Path::new(arke_core::net::COMPUTER_ROOT))
+        );
+    }
+}
+
 /// Every section's state is kept on its own, This PC's included.
 #[gpui::test]
 fn sections_collapse_independently(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     change(cx, |st| st.pinned = vec![p("c")]);
     refresh(cx);
-    let at = bounds(cx, "this-pc-header").center();
+    // Linux's This PC and Network headings open browsers; their chevrons collapse the groups.
+    let at = if cfg!(target_os = "linux") {
+        bounds(cx, "this-pc-header-chevron").center()
+    } else {
+        bounds(cx, "this-pc-header").center()
+    };
     click(cx, at);
-    // Linux's Network heading opens the browser; the chevron collapses its group.
     let at = if cfg!(target_os = "linux") {
         bounds(cx, "network-header-chevron").center()
     } else {
@@ -257,7 +289,11 @@ fn sections_collapse_independently(cx: &mut TestAppContext) {
         vec![SidebarSection::ThisPc, SidebarSection::Network]
     );
     assert!(drawn(cx, "pin-row-0"), "Favorites is still open");
-    let at = bounds(cx, "this-pc-header").center();
+    let at = if cfg!(target_os = "linux") {
+        bounds(cx, "this-pc-header-chevron").center()
+    } else {
+        bounds(cx, "this-pc-header").center()
+    };
     click(cx, at);
     assert_eq!(
         current(cx).collapsed_sections,

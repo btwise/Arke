@@ -31,6 +31,7 @@ pub mod mounts;
 pub mod net;
 pub mod open_files;
 pub mod os_release;
+pub mod partitions;
 pub mod pdf;
 pub mod recent;
 pub mod secrets;

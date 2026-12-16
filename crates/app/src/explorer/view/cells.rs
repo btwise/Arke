@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::Entry;
+use arke_core::entry::VIRTUAL_DRIVE;
 use arke_core::file_look::Look;
 use arke_core::filetype::{FileKind, file_kind};
 use arke_core::format::format_size_column;
@@ -358,6 +359,11 @@ pub(crate) fn entry_visual(
     icon_size: Pixels,
     scale: f32,
 ) -> AnyElement {
+    // A partition in Linux's `computer://` view is a volume, not a folder: give it the same
+    // drive icon the sidebar and Home use, in both the tiles and the details list.
+    if entry.attributes & VIRTUAL_DRIVE != 0 {
+        return crate::assets::tinted(Icon::Drive, icon_size, theme::text_muted());
+    }
     let visual = plain_visual(entry, image, image_size, icon_size, scale);
     if entry.is_link() {
         // Symlinks and junctions get Explorer's shortcut arrow.

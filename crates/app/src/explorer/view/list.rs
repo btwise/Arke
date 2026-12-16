@@ -797,13 +797,28 @@ impl Explorer {
                     move || format!("name:{name}")
                 })
                 .w_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(theme::s_2())
                 .text_center()
-                .line_clamp(2)
-                // Two lines can't fit (long name with no break points): ellipsize the second line
-                // rather than clipping the sides.
-                .text_ellipsis()
-                .text_size(theme::fs_12())
-                .child(self.shown_name_of(entry))
+                .child(
+                    div()
+                        .line_clamp(2)
+                        // Two lines can't fit (long name with no break points): ellipsize the
+                        // second line rather than clipping the sides.
+                        .text_ellipsis()
+                        .text_size(theme::fs_12())
+                        .child(self.shown_name_of(entry)),
+                )
+                .children(entry.subtitle().map(|subtitle| {
+                    div()
+                        .w_full()
+                        .truncate()
+                        .text_size(theme::fs_11())
+                        .text_color(theme::text_subtle())
+                        .child(subtitle.to_owned())
+                }))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {

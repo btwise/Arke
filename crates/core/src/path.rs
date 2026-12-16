@@ -88,6 +88,16 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
     if let Some(url) = crate::remote::RemoteUrl::from_path(path) {
         return url.parent().map(|u| u.to_path());
     }
+    // Linux's virtual computer browser: `computer://` lists the partitions, and each partition
+    // opens its mount point instead of being a folder to list.
+    #[cfg(target_os = "linux")]
+    if crate::net::is_computer_root(path) {
+        return None;
+    }
+    #[cfg(target_os = "linux")]
+    if crate::net::computer_target(path).is_some() {
+        return Some(std::path::PathBuf::from(crate::net::COMPUTER_ROOT));
+    }
     // Linux's virtual network browser: `Path::parent` would drop the `//` that makes the root.
     #[cfg(target_os = "linux")]
     if let Some(target) = crate::net::network_target(path) {
@@ -150,6 +160,29 @@ pub fn unquote(input: &str) -> &str {
 pub fn breadcrumbs(path: &Path) -> Vec<(String, PathBuf)> {
     if let Some(url) = crate::remote::RemoteUrl::from_path(path) {
         return url.breadcrumbs();
+    }
+    // The computer browser's breadcrumbs: This PC / partition.
+    #[cfg(target_os = "linux")]
+    {
+        let root = crate::net::is_computer_root(path);
+        let partition = (!root)
+            .then(|| match crate::net::computer_target(path) {
+                Some(crate::net::ComputerTarget::Partition(id)) => Some(id),
+                _ => None,
+            })
+            .flatten();
+        if root || partition.is_some() {
+            let mut out = vec![(
+                t!("path.computer").into_owned(),
+                std::path::PathBuf::from(crate::net::COMPUTER_ROOT),
+            )];
+            if let Some(id) = partition {
+                let child =
+                    std::path::PathBuf::from(format!("{}{}", crate::net::COMPUTER_ROOT, id));
+                out.push((id, child));
+            }
+            return out;
+        }
     }
     // The network browser's breadcrumbs: Network / server / share, each opening its folder.
     #[cfg(target_os = "linux")]

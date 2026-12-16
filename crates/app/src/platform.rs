@@ -55,6 +55,8 @@ pub(crate) mod windows;
 #[cfg(target_os = "linux")]
 use linux as port;
 #[cfg(target_os = "linux")]
+pub(crate) use port::computer_browse;
+#[cfg(target_os = "linux")]
 pub(crate) use port::net_browse;
 #[cfg(all(not(windows), not(target_os = "linux")))]
 use unported as port;

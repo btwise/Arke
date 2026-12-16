@@ -42,8 +42,8 @@ impl Sidebar {
     }
 
     /// A section's heading. A click collapses the section to it or expands it again
-    /// (remembered), like File Explorer's groups. On Linux the Network heading opens the network
-    /// browser instead, and its chevron keeps collapsing. The chevron at its right shows on
+    /// (remembered), like File Explorer's groups. On Linux the This PC and Network headings open
+    /// their virtual folders instead, and their chevrons keep collapsing. The chevron at its right shows on
     /// hover, and always while collapsed so the section doesn't seem to be gone. `buttons` sit
     /// before the chevron and keep their clicks to themselves. Callers add the drops the heading
     /// takes.
@@ -117,18 +117,16 @@ impl Sidebar {
                             .flex()
                             .flex_none()
                             .items_center()
-                            // Linux's Network heading opens the browser, so its chevron stays
-                            // visible to show the group can still be collapsed by itself.
+                            // Linux's This PC and Network headings open a browser, so their
+                            // chevrons stay visible to show the group can still be collapsed.
                             .when(
-                                !(collapsed
-                                    || (cfg!(target_os = "linux")
-                                        && section == SidebarSection::Network)),
+                                !(collapsed || opens_a_folder_on_linux(section)),
                                 |d| d.invisible().group_hover(id, gpui::Styled::visible),
                             )
                             .child(glyph)
                             // The heading's click belongs to the section itself on Linux's
-                            // Network (it opens the network browser), so the chevron keeps
-                            // collapsing to itself and takes its click alone.
+                            // browsers, so the chevron keeps collapsing to itself and takes its
+                            // click alone.
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.toggle_section(section, cx);
@@ -146,12 +144,12 @@ impl Sidebar {
                 )
             })
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                // Linux has no drive letters, so the Network heading itself is a place to open:
-                // the network browser lists the servers, then a server's shares. Elsewhere (and
-                // on Windows) a heading's click only collapses or expands its group.
-                if cfg!(target_os = "linux") && section == SidebarSection::Network {
+                // Linux has no drive letters, so its This PC and Network headings are places to
+                // open: all partitions, or the network browser's servers and shares. Elsewhere
+                // (and on Windows) a heading's click only collapses or expands its group.
+                if opens_a_folder_on_linux(section) {
                     cx.emit(SidebarEvent::Open {
-                        path: std::path::PathBuf::from(arke_core::net::NET_ROOT),
+                        path: std::path::PathBuf::from(folder_of(section)),
                         modifiers: e.modifiers(),
                     });
                 } else {
@@ -238,6 +236,20 @@ pub(super) fn section_rule(id: &'static str) -> AnyElement {
         .items_center()
         .child(div().w_full().h(px(1.)).bg(theme::line()))
         .into_any_element()
+}
+
+/// Linux's two headings that open a whole folder in the view instead of only collapsing a tree.
+fn opens_a_folder_on_linux(section: SidebarSection) -> bool {
+    cfg!(target_os = "linux") && matches!(section, SidebarSection::ThisPc | SidebarSection::Network)
+}
+
+/// The virtual folder a Linux heading opens (only called for the two above).
+fn folder_of(section: SidebarSection) -> &'static str {
+    match section {
+        SidebarSection::ThisPc => arke_core::net::COMPUTER_ROOT,
+        SidebarSection::Network => arke_core::net::NET_ROOT,
+        _ => unreachable!("only the computer and network headings open a folder"),
+    }
 }
 
 /// A section heading's element id (also its debug selector and hover group) and title.

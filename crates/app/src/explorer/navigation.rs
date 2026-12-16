@@ -102,6 +102,11 @@ impl Explorer {
         if crate::platform::net_browse::mount_if_share(&path, self, cx) {
             return;
         }
+        // Linux's computer browser: `computer://sda2` is a partition to mount, not a folder.
+        #[cfg(target_os = "linux")]
+        if crate::platform::computer_browse::mount_if_partition(&path, self, cx) {
+            return;
+        }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });

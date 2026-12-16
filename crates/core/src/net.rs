@@ -15,6 +15,7 @@ use std::time::Duration;
 use rust_i18n::t;
 
 use crate::entry::{Entry, EntryKind};
+use crate::format::format_size;
 
 /// Whether the server is reachable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,28 @@ pub fn probe_trusted(server: &str) -> bool {
         .any(|s| s.eq_ignore_ascii_case(server))
 }
 
+/// One local partition, as the desktop's disk service knows it. Linux's `computer://` view lists
+/// these; `id` is the path token (`sda2`), not a real folder name, and `device` is `/dev/sda2`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Partition {
+    /// Name used in `computer://<id>` (the device's file name).
+    pub id: String,
+    /// Device node (`/dev/sda2`).
+    pub device: String,
+    /// Volume label, or empty when the partition has none.
+    pub label: String,
+    /// File system UDisks or `lsblk` reports (`ext4`, `ntfs`, ...).
+    pub fs_type: String,
+    /// Partition size in bytes.
+    pub total: u64,
+    /// Free bytes, when it is mounted and the space could be read.
+    pub free: Option<u64>,
+    /// Where it is mounted, when it is.
+    pub mount_point: Option<PathBuf>,
+    /// Whether opening it should try to mount it (false for swap and member volumes).
+    pub mountable: bool,
+}
+
 /// Probes network locations. Implemented in the app, since mapped drives need Windows to
 /// tell which share they point to.
 pub trait NetProbe: Send + Sync + 'static {
@@ -81,6 +104,15 @@ pub trait NetProbe: Send + Sync + 'static {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "listing network servers",
+        ))
+    }
+    /// Local partitions, mounted or not, for Linux's computer browser ([`computer_target`]).
+    /// Touches the disk service; call from a background thread. Windows has its shell's drives
+    /// and needs none of this.
+    fn partitions(&self) -> io::Result<Vec<Partition>> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "listing local partitions",
         ))
     }
 }
@@ -211,6 +243,96 @@ pub fn network_target(path: &Path) -> Option<NetworkTarget> {
             share: share.to_owned(),
         }),
     }
+}
+
+/// Root of Linux's computer browser, the folder the sidebar's This PC heading opens. Like
+/// [`NET_ROOT`], it is an ordinary path to the tabs and the path bar; only [`computer_target`]
+/// takes it apart. Opening a partition mounts it and goes to the local mount point.
+pub const COMPUTER_ROOT: &str = "computer://";
+
+/// What a path under [`COMPUTER_ROOT`] stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ComputerTarget {
+    /// The root: every partition on this computer, mounted or not.
+    Root,
+    /// One partition, to be mounted and opened by the navigation layer.
+    Partition(String),
+}
+
+/// Whether `path` is the computer browser's root. `Path::join` collapses `//` to `/`, so tabs
+/// reached from a tile can spell the same root `computer:/`.
+pub fn is_computer_root(path: &Path) -> bool {
+    matches!(
+        path.to_str(),
+        Some("computer:" | "computer:/" | "computer://")
+    )
+}
+
+/// Parses a path of the computer browser; `None` for any other path (including the root). Pure
+/// string handling. Both `computer://sda2` and `computer:/sda2` mean the same partition: joining a
+/// name onto the root collapses the double slash on Unix.
+pub fn computer_target(path: &Path) -> Option<ComputerTarget> {
+    let text = path.to_str()?;
+    let rest = text
+        .strip_prefix(COMPUTER_ROOT)
+        .or_else(|| text.strip_prefix("computer:"))?;
+    let id = rest.split(['/', '\\']).find(|p| !p.is_empty())?;
+    Some(ComputerTarget::Partition(id.to_owned()))
+}
+
+/// The partitions as folder entries with a drive icon. Each entry's `name` is its path token;
+/// the volume label is its shown name, and capacity/device/mount state its second line.
+pub fn partition_entries(parts: &[Partition]) -> Vec<Entry> {
+    parts
+        .iter()
+        .map(|part| {
+            let label = if part.label.is_empty() {
+                part.id.clone()
+            } else {
+                part.label.clone()
+            };
+            let subtitle = match (part.mount_point.is_some(), part.free, part.mountable) {
+                (true, Some(free), true) => t!(
+                    "computer.subtitle_mounted",
+                    space = t!(
+                        "home.space",
+                        free = format_size(free),
+                        total = format_size(part.total)
+                    )
+                    .into_owned(),
+                    device = part.device.as_str()
+                )
+                .into_owned(),
+                (true, _, _) => t!(
+                    "computer.subtitle_total",
+                    total = format_size(part.total),
+                    device = part.device.as_str()
+                )
+                .into_owned(),
+                (false, _, true) => t!(
+                    "computer.subtitle_unmounted",
+                    total = format_size(part.total),
+                    device = part.device.as_str()
+                )
+                .into_owned(),
+                (false, _, false) => t!(
+                    "computer.subtitle_unmountable",
+                    device = part.device.as_str()
+                )
+                .into_owned(),
+            };
+            let mut entry = Entry::new(
+                part.id.as_str(),
+                EntryKind::Dir,
+                part.total,
+                None,
+                FILE_ATTRIBUTE_DIRECTORY,
+            )
+            .with_subtitle(label, subtitle);
+            entry.sort_key = entry.shown_name().to_lowercase().into();
+            entry
+        })
+        .collect()
 }
 
 /// Turns names into folder entries, the way [`share_entries`] does for a server's shares: the
@@ -688,6 +810,54 @@ mod tests {
         let entries = dir_entries(&["nas".into(), String::new()]);
         assert_eq!(entries.len(), 1);
         assert!(entries[0].is_dir_like());
+    }
+
+    #[test]
+    fn computer_paths_parse_into_a_root_and_one_partition() {
+        assert_eq!(computer_target(Path::new(COMPUTER_ROOT)), None);
+        assert_eq!(
+            computer_target(Path::new("computer://sda2")),
+            Some(ComputerTarget::Partition("sda2".into()))
+        );
+        assert_eq!(
+            computer_target(Path::new("computer:/nvme0n1p2")),
+            Some(ComputerTarget::Partition("nvme0n1p2".into()))
+        );
+        assert_eq!(computer_target(Path::new("/dev/sda2")), None);
+    }
+
+    #[test]
+    fn partition_entries_keep_the_device_name_and_add_a_subtitle() {
+        let mounted = Partition {
+            id: "sda2".into(),
+            device: "/dev/sda2".into(),
+            label: "Boot".into(),
+            fs_type: "ext4".into(),
+            total: 100,
+            free: Some(40),
+            mount_point: Some(PathBuf::from("/media/me/Boot")),
+            mountable: true,
+        };
+        let unmounted = Partition {
+            id: "sda1".into(),
+            device: "/dev/sda1".into(),
+            label: String::new(),
+            fs_type: "ntfs".into(),
+            total: 200,
+            free: None,
+            mount_point: None,
+            mountable: true,
+        };
+        let entries = partition_entries(&[mounted, unmounted]);
+        assert_eq!(entries[0].name.as_ref(), "sda2");
+        assert_eq!(entries[0].shown_name(), "Boot");
+        assert!(entries[0].subtitle().unwrap().contains("/dev/sda2"));
+        assert_eq!(entries[0].size, 100);
+        assert_eq!(entries[1].shown_name(), "sda1");
+        assert!(entries[1].subtitle().unwrap().contains("Not mounted"));
+        for entry in &entries {
+            assert_ne!(entry.attributes & crate::entry::VIRTUAL_DRIVE, 0);
+        }
     }
 
     #[test]

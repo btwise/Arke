@@ -1063,6 +1063,18 @@ io.net_down:
   th: "เข้าถึง %{server} ไม่ได้ (อาจปิดอยู่ หรือเครือข่ายหรือ VPN ใช้งานไม่ได้)"
 
 # Linux's network browser root (the sidebar's Network heading).
+path.computer:
+  en: "This PC"
+  zh-TW: "此電腦"
+  zh-CN: "此电脑"
+  de: "This PC"
+  es: "This PC"
+  pt-BR: "This PC"
+  ja: "This PC"
+  ru: "This PC"
+  fr: "This PC"
+  ko: "This PC"
+  th: "This PC"
 path.network:
   en: Network
   zh-CN: 网络
