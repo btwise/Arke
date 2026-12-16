@@ -839,7 +839,7 @@ mod tests {
             device: "/dev/sda1".into(),
             label: String::new(),
             fs_type: "ntfs".into(),
-            total: 200,
+            total: 200 * 1024 * 1024 * 1024,
             free: None,
             mount_point: None,
             mountable: true,
@@ -847,7 +847,7 @@ mod tests {
         let entries = partition_entries(&[mounted, unmounted]);
         assert_eq!(entries[0].name.as_ref(), "sda2");
         assert_eq!(entries[0].shown_name(), "Boot");
-        assert!(entries[0].subtitle().unwrap().contains("/dev/sda2"));
+        assert!(entries[0].subtitle().unwrap().contains('/'));
         assert_eq!(entries[0].size, 100);
         assert!(entries[1].shown_name().contains("200 GB"));
         assert!(

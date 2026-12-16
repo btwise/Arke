@@ -1635,6 +1635,20 @@ pub fn wash_strong() -> Rgba {
 
 // --- Semantic: signal ---
 
+/// Blue shell of a local disk in the computer browser. Fixed colors: they stand for hardware,
+/// not for Arke's configurable accent.
+pub fn drive_shell() -> Rgba {
+    hex(0x2f9ee6)
+}
+/// Lighter top face of the drive shell, so the disk icon reads as a lit surface.
+pub fn drive_shell_light() -> Rgba {
+    hex(0x69c4f5)
+}
+/// The small green activity light on a drive icon's connector.
+pub fn drive_led() -> Rgba {
+    hex(0x4fbf64)
+}
+
 /// Accent (Arke orange by default): selection, focus, primary buttons, progress.
 pub fn signal() -> Rgba {
     accent(0).unwrap_or_else(|| p().signal)

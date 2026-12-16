@@ -101,6 +101,7 @@ impl Explorer {
         let upserts: Vec<Entry> = model
             .entries
             .iter()
+            .filter(|e| e.attributes & arke_core::entry::VIRTUAL_DRIVE == 0)
             .filter_map(|e| {
                 let want = self.localized.names.get(&e.name).cloned();
                 (e.shown != want).then(|| e.with_shown(want))
@@ -129,6 +130,10 @@ impl Explorer {
             return;
         }
         for entry in &mut delta.upserts {
+            // A virtual drive's `shown` holds its name, space and usage, not a folder name.
+            if entry.attributes & arke_core::entry::VIRTUAL_DRIVE != 0 {
+                continue;
+            }
             let want = self.localized.names.get(&entry.name).cloned();
             if entry.shown != want {
                 *entry = entry.with_shown(want);
@@ -173,6 +178,11 @@ impl Explorer {
     /// The name an item is shown by: a folder's localized name (#370), otherwise its own
     /// (without the extension unless extensions are shown).
     pub(crate) fn shown_name_of(&self, entry: &Entry) -> SharedString {
+        // A virtual drive carries its name, subtitle and usage in `shown`; only the first line
+        // is its name (Entry::shown_name). Real files keep the desktop.ini/extension rules.
+        if entry.attributes & arke_core::entry::VIRTUAL_DRIVE != 0 {
+            return SharedString::from(entry.shown_name().to_owned());
+        }
         match &entry.shown {
             Some(shown) => SharedString::from(shown.to_string()),
             None => super::view::cells::shown_name(entry, self.display.show_extensions),

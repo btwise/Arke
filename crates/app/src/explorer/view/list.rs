@@ -790,7 +790,17 @@ impl Explorer {
                     .w(size * 0.82)
                     .h(size * 0.86)
                     .rounded(theme::r_8())
-                    .bg(theme::signal()),
+                    .bg(theme::drive_shell())
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .w_full()
+                            .h(size * 0.36)
+                            .rounded(theme::r_8())
+                            .bg(theme::drive_shell_light()),
+                    ),
             )
             .child(
                 div()
@@ -821,7 +831,7 @@ impl Explorer {
                     .right(size * 0.16)
                     .size(theme::s_4())
                     .rounded(theme::R_FULL)
-                    .bg(theme::signal()),
+                    .bg(theme::drive_led()),
             )
             .into_any_element()
     }
