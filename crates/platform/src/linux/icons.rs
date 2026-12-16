@@ -390,6 +390,7 @@ fn chosen_theme(bases: &[PathBuf]) -> String {
     let from_deepin = || deepin_icon_theme(&desktops);
     let from_gsettings = || gsettings_icon_theme(&desktops);
     let from_xfce = || xfce_icon_theme(&desktops);
+    let from_xsettings = xsettings_icon_theme;
     let mut asked: Vec<&dyn Fn() -> Option<String>> = Vec::new();
     // The desktop's own setting first: a leftover setting of another desktop on the same
     // machine would otherwise win.
@@ -402,6 +403,10 @@ fn chosen_theme(bases: &[PathBuf]) -> String {
     } else if xfce {
         asked.push(&from_xfce);
     }
+    // XSETTINGS: the cross-desktop X11 setting every GTK-based desktop publishes, whatever its
+    // name or distribution (read before the portal, which can carry a setting of another
+    // desktop installed alongside).
+    asked.push(&from_xsettings);
     asked.push(&from_gnome);
     asked.push(&from_gsettings);
     asked.push(&from_gtk);
@@ -425,12 +430,150 @@ fn chosen_theme(bases: &[PathBuf]) -> String {
     } else {
         &["Adwaita", "breeze"]
     };
-    defaults
-        .iter()
-        .copied()
-        .find(|n| installed(n))
-        .unwrap_or(HICOLOR)
-        .to_owned()
+    if let Some(name) = defaults.iter().copied().find(|n| installed(n)) {
+        return name.to_owned();
+    }
+    // No stock theme at all: any installed theme that has type icons (a distribution's own
+    // theme under an unfamiliar name) beats `hicolor`, which has none.
+    any_type_theme(bases).unwrap_or_else(|| HICOLOR.to_owned())
+}
+
+/// The first installed theme whose `index.theme` lists `mimetypes` folders: the last resort
+/// when no setting names one, so a distribution whose theme has an unusual name still gets its
+/// own file type icons instead of the empty `hicolor`.
+fn any_type_theme(bases: &[PathBuf]) -> Option<String> {
+    for base in bases {
+        let Ok(listing) = std::fs::read_dir(base) else {
+            continue;
+        };
+        let mut names: Vec<String> = listing
+            .flatten()
+            .filter(|entry| entry.path().join("index.theme").is_file())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| valid_name(name) && name != HICOLOR)
+            .collect();
+        names.sort();
+        if let Some(name) = names.into_iter().find(|name| {
+            std::fs::read_to_string(base.join(name).join("index.theme"))
+                .is_ok_and(|index| index_has_mimetypes(&index))
+        }) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+/// Whether an `index.theme` lists a directory holding MIME type icons (`.../mimetypes`).
+fn index_has_mimetypes(index: &str) -> bool {
+    index.lines().any(|line| {
+        let line = line.trim();
+        (line.starts_with("Directories=") || line.starts_with("ScaledDirectories="))
+            && line.contains("mimetypes")
+    })
+}
+
+/// The desktop's icon theme from XSETTINGS (`Net/IconThemeName`), the freedesktop setting X11
+/// desktops of every kind publish. `None` on Wayland without XWayland, or without a manager.
+fn xsettings_icon_theme() -> Option<String> {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+    use x11rb::rust_connection::RustConnection;
+
+    let (conn, screen) = RustConnection::connect(None).ok()?;
+    let selection = format!("_XSETTINGS_S{screen}");
+    let selection = conn
+        .intern_atom(false, selection.as_bytes())
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let owner = conn
+        .get_selection_owner(selection)
+        .ok()?
+        .reply()
+        .ok()?
+        .owner;
+    if owner == x11rb::NONE {
+        return None;
+    }
+    let property = conn
+        .intern_atom(false, b"_XSETTINGS_SETTINGS")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let reply = conn
+        .get_property(false, owner, property, AtomEnum::ANY, 0, 1 << 20)
+        .ok()?
+        .reply()
+        .ok()?;
+    (reply.format == 8)
+        .then(|| parse_xsettings_icon_theme(&reply.value))
+        .flatten()
+}
+
+/// `Net/IconThemeName` in the bytes of an `_XSETTINGS_SETTINGS` property (XSETTINGS spec).
+/// Accepts the byte-order byte as the X11 `LSBFirst`/`MSBFirst` values and as the `'l'`/`'B'`
+/// some managers write.
+fn parse_xsettings_icon_theme(data: &[u8]) -> Option<String> {
+    let order = *data.first()?;
+    let little = match order {
+        0 | b'l' | b'L' => true,
+        1 | b'B' => false,
+        _ => cfg!(target_endian = "little"),
+    };
+    let u16_at = |at: usize| -> Option<u16> {
+        let bytes: [u8; 2] = data.get(at..at + 2)?.try_into().ok()?;
+        Some(if little {
+            u16::from_le_bytes(bytes)
+        } else {
+            u16::from_be_bytes(bytes)
+        })
+    };
+    let u32_at = |at: usize| -> Option<u32> {
+        let bytes: [u8; 4] = data.get(at..at + 4)?.try_into().ok()?;
+        Some(if little {
+            u32::from_le_bytes(bytes)
+        } else {
+            u32::from_be_bytes(bytes)
+        })
+    };
+    let count = u32_at(8)?;
+    let mut at = 12usize;
+    for _ in 0..count {
+        let kind = *data.get(at)?;
+        let name_len = usize::from(u16_at(at + 2)?);
+        at += 4;
+        let name = data.get(at..at + name_len)?;
+        at += (name_len + 3) & !3;
+        // last-change-serial
+        data.get(at..at + 4)?;
+        at += 4;
+        match kind {
+            // Integer
+            0 => {
+                data.get(at..at + 4)?;
+                at += 4;
+            }
+            // String
+            1 => {
+                let len = usize::try_from(u32_at(at)?).ok()?;
+                at += 4;
+                let value = data.get(at..at + len)?;
+                at += (len + 3) & !3;
+                if name == b"Net/IconThemeName" {
+                    let name = std::str::from_utf8(value).ok()?.trim();
+                    return (!name.is_empty()).then(|| name.to_owned());
+                }
+            }
+            // Color
+            2 => {
+                data.get(at..at + 8)?;
+                at += 8;
+            }
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// The value of a GSettings string key, read with `gsettings` (unquoted); `None` when the
@@ -635,8 +778,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Dir, Icons, Kind, desktop_file_icon, fit_rank, folder_icon_names, ini_value, parse_index,
-        render,
+        Dir, Icons, Kind, desktop_file_icon, fit_rank, folder_icon_names, index_has_mimetypes,
+        ini_value, parse_index, parse_xsettings_icon_theme, render,
     };
 
     /// Writes `text` at `path`, making its folders.
@@ -930,5 +1073,72 @@ mod tests {
     #[ignore = "reads the desktop's icon theme"]
     fn the_installed_theme_is_chosen() {
         println!("theme: {}", super::chosen_theme(&super::base_dirs()));
+    }
+
+    /// An `_XSETTINGS_SETTINGS` value with one string setting (`Net/IconThemeName` when
+    /// `name` is that) in the given byte order, and the byte-order byte as `order`.
+    fn xsettings(little: bool, order: u8, name: &str, value: &str) -> Vec<u8> {
+        let u16b = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let u32b = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let pad = |out: &mut Vec<u8>, len: usize| {
+            let rest = (4 - len % 4) % 4;
+            out.extend(std::iter::repeat_n(0, rest));
+        };
+        let mut out = vec![order, 0, 0, 0];
+        out.extend(u32b(1)); // serial
+        out.extend(u32b(1)); // one setting
+        out.extend([1, 0]); // string
+        let name = name.as_bytes();
+        out.extend(u16b(name.len() as u16));
+        out.extend(name);
+        pad(&mut out, name.len());
+        out.extend(u32b(0)); // last-change-serial
+        let value = value.as_bytes();
+        out.extend(u32b(value.len() as u32));
+        out.extend(value);
+        pad(&mut out, value.len());
+        out
+    }
+
+    #[test]
+    fn xsettings_names_the_icon_theme_in_either_byte_order() {
+        for (little, order) in [(true, 0), (true, b'l'), (false, 1), (false, b'B')] {
+            let data = xsettings(little, order, "Net/IconThemeName", "Yaru");
+            assert_eq!(
+                parse_xsettings_icon_theme(&data).as_deref(),
+                Some("Yaru"),
+                "little={little} order={order}"
+            );
+        }
+        // Another setting ahead of it is skipped (an integer here).
+        let data = xsettings(true, 0, "Gtk/ColorScheme", "dark");
+        assert_eq!(parse_xsettings_icon_theme(&data), None);
+        assert_eq!(parse_xsettings_icon_theme(&[]), None);
+        assert_eq!(parse_xsettings_icon_theme(&[0; 12]), None);
+    }
+
+    #[test]
+    fn a_theme_listing_mimetypes_is_a_complete_one() {
+        assert!(index_has_mimetypes(
+            "[Icon Theme]\nDirectories=16x16/mimetypes,48x48/apps\n"
+        ));
+        assert!(index_has_mimetypes(
+            "[Icon Theme]\nScaledDirectories=16x16@2/mimetypes\n"
+        ));
+        assert!(!index_has_mimetypes(
+            "[Icon Theme]\nDirectories=16x16/apps,32x32/devices\n"
+        ));
     }
 }
