@@ -363,9 +363,10 @@ pub fn base_dirs() -> Vec<PathBuf> {
     out
 }
 
-/// The icon theme to use, of those installed under `bases`: the desktop's (KDE's first in a
-/// KDE session, else GNOME's, then GTK's own setting), else Adwaita or Breeze, else `hicolor`.
-/// May ask the session bus: not on the UI thread.
+/// The icon theme to use, of those installed under `bases`: the desktop's own setting (KDE's
+/// `kdeglobals`, UKUI's and Deepin's GSettings, GNOME's portal, GTK's settings file, Xfce's
+/// `xfconf`), else the distribution's usual default or Adwaita or Breeze, else `hicolor`.
+/// May ask the session bus and run `gsettings`/`xfconf-query`: not on the UI thread.
 fn chosen_theme(bases: &[PathBuf]) -> String {
     let installed = |name: &str| {
         valid_name(name)
@@ -375,27 +376,52 @@ fn chosen_theme(bases: &[PathBuf]) -> String {
     };
     let desktops = super::xdg::current_desktops();
     let config = super::xdg::config_dirs();
-    let kde = desktops.iter().any(|d| d == "kde");
-    let ukui = desktops.iter().any(|d| d == "ukui");
+    let has = |name: &str| desktops.iter().any(|d| d == name);
+    let kde = has("kde");
+    let ukui = has("ukui");
+    let deepin = has("deepin") || has("dde");
+    let cinnamon = has("x-cinnamon") || has("cinnamon");
+    let mate = has("mate");
+    let xfce = has("xfce");
     let from_kde = || kde_icon_theme(&config);
     let from_gnome = || portal_icon_theme(&desktops);
     let from_gtk = || gtk_icon_theme(&config);
     let from_ukui = || ukui_icon_theme(&desktops);
-    let asked: Vec<&dyn Fn() -> Option<String>> = if kde {
-        vec![&from_kde, &from_gnome, &from_gtk]
+    let from_deepin = || deepin_icon_theme(&desktops);
+    let from_gsettings = || gsettings_icon_theme(&desktops);
+    let from_xfce = || xfce_icon_theme(&desktops);
+    let mut asked: Vec<&dyn Fn() -> Option<String>> = Vec::new();
+    // The desktop's own setting first: a leftover setting of another desktop on the same
+    // machine would otherwise win.
+    if kde {
+        asked.push(&from_kde);
     } else if ukui {
-        // UKUI (Kylin) keeps its own setting; the GNOME portal setting is missing or Adwaita.
-        vec![&from_ukui, &from_gnome, &from_gtk, &from_kde]
-    } else {
-        vec![&from_gnome, &from_gtk, &from_kde]
-    };
+        asked.push(&from_ukui);
+    } else if deepin {
+        asked.push(&from_deepin);
+    } else if xfce {
+        asked.push(&from_xfce);
+    }
+    asked.push(&from_gnome);
+    asked.push(&from_gsettings);
+    asked.push(&from_gtk);
+    if !kde && !ukui && !deepin && !xfce {
+        asked.push(&from_kde);
+    }
     if let Some(name) = asked.iter().filter_map(|ask| ask()).find(|n| installed(n)) {
         return name;
     }
+    // What each desktop ships when its setting could not be read or the theme is gone.
     let defaults: &[&str] = if kde {
         &["breeze", "Adwaita"]
     } else if ukui {
         &["ukui-icon-theme-default", "Adwaita", "breeze"]
+    } else if deepin {
+        &["bloom", "deepin", "Yaru", "Adwaita", "breeze"]
+    } else if cinnamon || mate {
+        &["Mint-Y", "Adwaita", "breeze"]
+    } else if has("ubuntu") || has("gnome") {
+        &["Yaru", "Adwaita", "breeze"]
     } else {
         &["Adwaita", "breeze"]
     };
@@ -407,14 +433,65 @@ fn chosen_theme(bases: &[PathBuf]) -> String {
         .to_owned()
 }
 
-/// The icon theme UKUI (Kylin's desktop) names in its own `org.ukui.style` GSettings schema,
-/// read with `gsettings` since UKUI has no portal setting for it.
-fn ukui_icon_theme(desktops: &[String]) -> Option<String> {
-    if !desktops.iter().any(|d| d == "ukui") {
+/// The value of a GSettings string key, read with `gsettings` (unquoted); `None` when the
+/// schema or key isn't there. For desktops whose icon theme isn't named by the portal.
+fn gsettings_string(schema: &str, key: &str) -> Option<String> {
+    let out = std::process::Command::new("gsettings")
+        .args(["get", schema, key])
+        .output()
+        .ok()?;
+    if !out.status.success() {
         return None;
     }
-    let out = std::process::Command::new("gsettings")
-        .args(["get", "org.ukui.style", "icon-theme-name"])
+    let text = String::from_utf8(out.stdout).ok()?;
+    let name = text.trim().trim_matches(['\'', '"']).trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// The icon theme UKUI (Kylin's desktop) names in its own `org.ukui.style` GSettings schema,
+/// since UKUI has no portal setting for it and the GNOME one is missing or left at Adwaita.
+fn ukui_icon_theme(desktops: &[String]) -> Option<String> {
+    desktops
+        .iter()
+        .any(|d| d == "ukui")
+        .then(|| gsettings_string("org.ukui.style", "icon-theme-name"))
+        .flatten()
+}
+
+/// The icon theme Deepin's DDE names in `com.deepin.dde.appearance`, where several versions keep
+/// it; the GNOME key is the fallback some Deepin releases sync it to.
+fn deepin_icon_theme(desktops: &[String]) -> Option<String> {
+    if !desktops.iter().any(|d| d == "deepin" || d == "dde") {
+        return None;
+    }
+    gsettings_string("com.deepin.dde.appearance", "icon-theme")
+        .or_else(|| gsettings_string("org.gnome.desktop.interface", "icon-theme"))
+}
+
+/// The icon theme in the GSettings schema of the session's GTK-based desktop: Cinnamon's and
+/// MATE's own, else GNOME's (Ubuntu and the desktops built on it read the same key).
+fn gsettings_icon_theme(desktops: &[String]) -> Option<String> {
+    let has = |name: &str| desktops.iter().any(|d| d == name);
+    let mut schemas: Vec<(&str, &str)> = Vec::new();
+    if has("x-cinnamon") || has("cinnamon") {
+        schemas.push(("org.cinnamon.desktop.interface", "icon-theme"));
+    }
+    if has("mate") {
+        schemas.push(("org.mate.interface", "icon-theme"));
+    }
+    schemas.push(("org.gnome.desktop.interface", "icon-theme"));
+    schemas
+        .iter()
+        .find_map(|(schema, key)| gsettings_string(schema, key))
+}
+
+/// The icon theme Xfce's settings manager holds (`xsettings` channel, `Net/IconThemeName`).
+fn xfce_icon_theme(desktops: &[String]) -> Option<String> {
+    if !desktops.iter().any(|d| d == "xfce") {
+        return None;
+    }
+    let out = std::process::Command::new("xfconf-query")
+        .args(["-c", "xsettings", "-p", "/Net/IconThemeName"])
         .output()
         .ok()?;
     if !out.status.success() {
