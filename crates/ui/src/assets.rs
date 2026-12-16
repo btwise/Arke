@@ -44,6 +44,9 @@ icons![
     Bolt => "bolt",
     ChevronRight => "chevron-right",
     Drive => "drive",
+    // A local disk in Linux's computer view, drawn full color like the desktop's own icon
+    // (UKUI icon theme, GPL-3.0; see NOTICE).
+    DriveHd => "drive-hd",
     NetDrive => "net-drive",
     Close => "close",
     Plus => "plus",

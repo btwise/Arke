@@ -774,65 +774,13 @@ impl Explorer {
         self.render_tile_rows(rows, row_h, focused, cx)
     }
 
-    /// The desktop-style disk: a blue shell, a grey connector and a small status light, drawn
-    /// from theme colors so it follows light and dark themes.
+    /// The desktop's own hard disk picture for a volume in the computer browser: the blue drive
+    /// with its connector and status light, as the file manager draws it.
     fn partition_drive_visual(size: gpui::Pixels) -> AnyElement {
-        div()
-            .relative()
-            .w(size)
-            .h(size)
+        svg()
+            .path(Icon::DriveHd.path())
+            .size(size)
             .flex_none()
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .w(size * 0.82)
-                    .h(size * 0.86)
-                    .rounded(theme::r_8())
-                    .bg(theme::drive_shell())
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .w_full()
-                            .h(size * 0.36)
-                            .rounded(theme::r_8())
-                            .bg(theme::drive_shell_light()),
-                    ),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .left_0()
-                    .w_full()
-                    .h(size * 0.38)
-                    .rounded(theme::r_4())
-                    .bg(theme::wash_strong())
-                    .border_1()
-                    .border_color(theme::line_strong()),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .bottom(size * 0.13)
-                    .left(size * 0.14)
-                    .w(size * 0.44)
-                    .h(theme::s_4())
-                    .rounded(theme::R_FULL)
-                    .bg(theme::line_strong()),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .bottom(size * 0.13)
-                    .right(size * 0.16)
-                    .size(theme::s_4())
-                    .rounded(theme::R_FULL)
-                    .bg(theme::drive_led()),
-            )
             .into_any_element()
     }
 

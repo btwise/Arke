@@ -9,7 +9,7 @@ use arke_core::filetype::{can_thumbnail, can_video_thumbnail, wants_system_icon,
 use arke_core::{Entry, EntryKind};
 use gpui::RenderImage;
 
-use super::{Drive, Loaded, PhotoMeta, Row, is_drive_root, root_of};
+use super::{Drive, Loaded, Mount, PhotoMeta, Row, is_drive_root, root_of};
 use crate::explorer::Services;
 use crate::shell::FileDetails;
 
@@ -79,6 +79,13 @@ pub(super) fn read_items(
             total,
         }
     });
+    // A folder that is a partition's mount point says which file system the volume has.
+    #[cfg(target_os = "linux")]
+    let mount = single
+        .filter(|r| r.entry.is_dir_like())
+        .and_then(|r| mount_facts(&r.path));
+    #[cfg(not(target_os = "linux"))]
+    let mount: Option<Mount> = None;
     let (icon, picture, photo) = single.map_or((None, false, None), |r| hero_of(services, r));
     // The mark is looked for on files that are here; a cloud file that is not is left alone.
     let blocked = single
@@ -97,6 +104,7 @@ pub(super) fn read_items(
         link_target,
         app,
         drive,
+        mount,
         cluster,
         icon,
         picture,
@@ -162,4 +170,17 @@ pub(crate) fn on_disk_of(entry: &Entry, details: FileDetails, cluster: u64) -> u
         || dirsize::file_on_disk(entry, cluster),
         |bytes| dirsize::round_to_clusters(bytes, cluster),
     )
+}
+
+/// The file system and device when `path` is a mounted local partition's mount point.
+#[cfg(target_os = "linux")]
+fn mount_facts(path: &std::path::Path) -> Option<Mount> {
+    let parts = arke_platform::linux::partitions::list().ok()?;
+    let part = parts
+        .into_iter()
+        .find(|p| p.mount_point.as_deref() == Some(path))?;
+    Some(Mount {
+        file_system: part.fs_type,
+        device: part.device,
+    })
 }

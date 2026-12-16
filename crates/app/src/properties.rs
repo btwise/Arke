@@ -103,6 +103,14 @@ struct Drive {
     total: u64,
 }
 
+/// The file system and device of a folder that is itself a partition's mount point (Linux):
+/// shown in the General card so a mounted volume says whether it is ext4, NTFS or another format.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Mount {
+    file_system: String,
+    device: String,
+}
+
 /// What a photo says about itself.
 struct PhotoMeta {
     width: u32,
@@ -120,6 +128,8 @@ struct Loaded {
     link_target: Option<PathBuf>,
     app: Option<String>,
     drive: Option<Drive>,
+    /// Set when the single folder is the mount point of a local partition.
+    mount: Option<Mount>,
     cluster: u64,
     icon: Option<Arc<RenderImage>>,
     /// The picture is of the content (a photo, a frame of a video), not an icon.

@@ -98,6 +98,9 @@ impl Properties {
         let more = if self.walking() { " …" } else { "" };
         if let Some(row) = self.single() {
             let mut parts = vec![type_label(&row.entry)];
+            if let Some(mount) = loaded.mount.as_ref().filter(|m| !m.file_system.is_empty()) {
+                parts.push(mount.file_system.clone());
+            }
             parts.extend(size.map(|s| format!("{s}{more}")));
             if let Some(photo) = loaded.photo.as_ref() {
                 parts.push(format!("{} × {}", photo.width, photo.height));
@@ -123,6 +126,10 @@ impl Properties {
     }
 
     /// The facts of the General card, then the Time card, in order.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one list of the General and Time cards' rows in order"
+    )]
     pub(super) fn info_rows(&self) -> Vec<InfoRow> {
         let Some(loaded) = self.loaded.as_ref() else {
             return Vec::new();
@@ -190,6 +197,22 @@ impl Properties {
                     "props-dimensions",
                     t!("preview.dimensions"),
                     format!("{} × {}", photo.width, photo.height),
+                ));
+            }
+        }
+        if let Some(mount) = &loaded.mount {
+            if !mount.file_system.is_empty() {
+                out.push(InfoRow::plain(
+                    "props-filesystem",
+                    t!("props.file_system"),
+                    mount.file_system.clone(),
+                ));
+            }
+            if !mount.device.is_empty() {
+                out.push(InfoRow::plain(
+                    "props-device",
+                    t!("partition.device"),
+                    mount.device.clone(),
                 ));
             }
         }
