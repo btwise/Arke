@@ -158,6 +158,15 @@ impl Explorer {
 
     /// The user picked a view mode: show it and remember it for this folder.
     pub(crate) fn pick_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        // Linux's computer browser is a desktop-style icons page: no list/details/columns.
+        #[cfg(target_os = "linux")]
+        if mode != ViewMode::Icons
+            && self
+                .display_path()
+                .is_some_and(arke_core::net::is_computer_root)
+        {
+            return;
+        }
         if self.view_mode == mode {
             return;
         }
@@ -168,6 +177,15 @@ impl Explorer {
 
     /// Shows `mode` without recording it anywhere (defaults, remembered views).
     pub(super) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        // A remembered view (or a keyboard shortcut) cannot leave the computer browser's icons.
+        #[cfg(target_os = "linux")]
+        if mode != ViewMode::Icons
+            && self
+                .display_path()
+                .is_some_and(arke_core::net::is_computer_root)
+        {
+            return;
+        }
         if self.view_mode == mode {
             return;
         }

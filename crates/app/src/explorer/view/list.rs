@@ -27,8 +27,9 @@ use super::super::{
 use super::accept_drops_into;
 use super::cells::{
     KnownHere, NamePress, RenamePlace, cloud_badge, copy_flash, date_cell, entry_visual,
-    folder_with_pictures, hit_location, kind_icon, listed_visual, lists_shares, location_box,
-    name_cell, names_in, rename_box_h, row_wash, size_cell, video_badge, with_app_badge,
+    folder_with_pictures, hit_location, kind_icon, listed_visual, lists_partitions, lists_shares,
+    location_box, name_cell, names_in, rename_box_h, row_wash, size_cell, video_badge,
+    with_app_badge,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -773,6 +774,58 @@ impl Explorer {
         self.render_tile_rows(rows, row_h, focused, cx)
     }
 
+    /// The desktop-style disk: a blue shell, a grey connector and a small status light, drawn
+    /// from theme colors so it follows light and dark themes.
+    fn partition_drive_visual(size: gpui::Pixels) -> AnyElement {
+        div()
+            .relative()
+            .w(size)
+            .h(size)
+            .flex_none()
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(size * 0.82)
+                    .h(size * 0.86)
+                    .rounded(theme::r_8())
+                    .bg(theme::signal()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .h(size * 0.38)
+                    .rounded(theme::r_4())
+                    .bg(theme::wash_strong())
+                    .border_1()
+                    .border_color(theme::line_strong()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(size * 0.13)
+                    .left(size * 0.14)
+                    .w(size * 0.44)
+                    .h(theme::s_4())
+                    .rounded(theme::R_FULL)
+                    .bg(theme::line_strong()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(size * 0.13)
+                    .right(size * 0.16)
+                    .size(theme::s_4())
+                    .rounded(theme::R_FULL)
+                    .bg(theme::signal()),
+            )
+            .into_any_element()
+    }
+
     /// A tile's name (two lines at most), or its rename box: the whole name on as many lines as
     /// it takes, over the tiles below (#982).
     fn tile_label(
@@ -931,6 +984,7 @@ impl Explorer {
         let known_folders = self.known_folders(self.current_path(), &entries, start..end, cx);
         let cursor = self.cursor;
         let shares = lists_shares(self.current_path());
+        let partitions = lists_partitions(self.current_path());
         let single = self.selection.len() <= 1;
         let renaming = self
             .renaming
@@ -968,6 +1022,79 @@ impl Explorer {
                         // Where an input method's composition shows (`list_ime.rs`).
                         let ime_anchor =
                             (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
+                        // Linux's computer browser: a wide drive card, like the desktop's.
+                        if partitions {
+                            return Self::item_shell(
+                                ix,
+                                is_selected,
+                                is_cursor,
+                                focused,
+                                drops,
+                                cx,
+                            )
+                            .a11y_item(ix, is_selected, cursor == Some(ix), || {
+                                self.item_a11y_label(entry)
+                            })
+                            .relative()
+                            .group(Self::check_group(ix))
+                            .w(tile.w)
+                            .h(row_h)
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(theme::s_12())
+                            .px(theme::s_8())
+                            .when(entry.is_hidden(), |d| d.text_color(theme::text_subtle()))
+                            .when(cut.get(k).copied().unwrap_or(false), |d| d.opacity(0.5))
+                            .child(Self::partition_drive_visual(tile.icon))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(theme::s_4())
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(theme::fs_14())
+                                            .child(self.shown_name_of(entry)),
+                                    )
+                                    .children(entry.subtitle().map(|subtitle| {
+                                        div()
+                                            .truncate()
+                                            .text_size(theme::fs_11())
+                                            .text_color(theme::text_subtle())
+                                            .child(subtitle.to_owned())
+                                    }))
+                                    .children(
+                                        entry
+                                            .usage()
+                                            .and_then(|(free, total)| {
+                                                (total > 0).then_some((free, total))
+                                            })
+                                            .map(|(free, total)| {
+                                                let used = 1. - free as f32 / total as f32;
+                                                div()
+                                                    .w_full()
+                                                    .h(theme::s_4())
+                                                    .rounded(theme::R_FULL)
+                                                    .bg(theme::wash_strong())
+                                                    .child(
+                                                        div()
+                                                            .h_full()
+                                                            .w(gpui::relative(used.clamp(0., 1.)))
+                                                            .rounded(theme::R_FULL)
+                                                            .bg(theme::usage_fill(used)),
+                                                    )
+                                            }),
+                                    ),
+                            )
+                            .children(check)
+                            .children(badge)
+                            .children(ime_anchor)
+                            .into_any_element();
+                        }
                         Self::item_shell(ix, is_selected, is_cursor, focused, drops, cx)
                             .a11y_item(ix, is_selected, cursor == Some(ix), || {
                                 self.item_a11y_label(entry)

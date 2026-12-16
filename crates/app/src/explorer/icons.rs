@@ -289,6 +289,20 @@ impl Explorer {
     /// closer together, like File Explorer's compact view (#438): the tile loses the room left
     /// under its two name lines (they still fit).
     pub(crate) fn tile(&self) -> theme::Tile {
+        // Linux's computer browser uses wide drive cards: a big disk icon beside its name,
+        // space and usage bar, laid out in three columns like the desktop's computer view.
+        #[cfg(target_os = "linux")]
+        if self
+            .display_path()
+            .is_some_and(arke_core::net::is_computer_root)
+        {
+            return theme::Tile {
+                w: px(300.),
+                h: px(92.),
+                image: px(64.),
+                icon: px(64.),
+            };
+        }
         let tile = self.icons.size.tile();
         if self.display.density == crate::settings::Density::Compact {
             theme::Tile {

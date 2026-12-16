@@ -11,7 +11,8 @@ use gpui::{Context, ScrollStrategy, SharedString, Window};
 
 use super::{
     AppEvent, ErrorAction, Explorer, ExplorerEvent, GoBack, GoForward, GoUp, HISTORY_MENU_MAX,
-    PageClosed, PendingNav, Refresh, ToggleExtensions, ToggleHidden, same_folder, spawn_thread,
+    PageClosed, PendingNav, Refresh, ToggleExtensions, ToggleHidden, ViewMode, same_folder,
+    spawn_thread,
 };
 use crate::settings::SettingsStore;
 
@@ -103,6 +104,12 @@ impl Explorer {
         // Remote URLs in one spelling (`Path::join` adds backslashes), so history and the
         // sidebar compare them right.
         let path = arke_core::remote::canonical(path);
+        // The computer browser always opens as the desktop's icon grid, whatever the last folder
+        // remembered (set before the view is restored for this target).
+        #[cfg(target_os = "linux")]
+        if arke_core::net::is_computer_root(&path) && self.view_mode != ViewMode::Icons {
+            self.set_view_mode(ViewMode::Icons, cx);
+        }
         // Linux's network browser: `network://server/share` is a share to mount, not a folder.
         // It mounts in the background and opens the local mount point, or asks for a login.
         #[cfg(target_os = "linux")]

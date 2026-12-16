@@ -279,43 +279,53 @@ impl Explorer {
         let choices = self.view_choices();
         let mark =
             |choice: Choice| self.flyout_mark(choices.iter().position(|c| *c == choice), window);
-        let layouts = crate::components::Segmented::new()
-            .into_div()
-            .child(layout_tile(
+        // Linux's computer browser is a fixed icons page: offer no other layout there.
+        #[cfg(target_os = "linux")]
+        let computer = self
+            .display_path()
+            .is_some_and(arke_core::net::is_computer_root);
+        #[cfg(not(target_os = "linux"))]
+        let computer = false;
+        let mut layouts = crate::components::Segmented::new().into_div();
+        if !computer {
+            layouts = layouts.child(layout_tile(
                 "vo-details",
                 (ViewMode::Details, mode),
                 t!("menu.view_details"),
                 mark(Choice::Layout(ViewMode::Details)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_details(&ViewDetails, w, cx)),
-            ))
-            .child(layout_tile(
+            ));
+            layouts = layouts.child(layout_tile(
                 "vo-list",
                 (ViewMode::List, mode),
                 t!("view.list"),
                 mark(Choice::Layout(ViewMode::List)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_list(&ViewList, w, cx)),
-            ))
-            .child(layout_tile(
-                "vo-icons",
-                (ViewMode::Icons, mode),
-                t!("view.icons"),
-                mark(Choice::Layout(ViewMode::Icons)),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.show_icons(cx)),
-            ))
-            .child(layout_tile(
+            ));
+        }
+        layouts = layouts.child(layout_tile(
+            "vo-icons",
+            (ViewMode::Icons, mode),
+            t!("view.icons"),
+            mark(Choice::Layout(ViewMode::Icons)),
+            cx.listener(|this, _: &ClickEvent, _, cx| this.show_icons(cx)),
+        ));
+        if !computer {
+            layouts = layouts.child(layout_tile(
                 "vo-columns",
                 (ViewMode::Columns, mode),
                 t!("settings.view_columns"),
                 mark(Choice::Layout(ViewMode::Columns)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_columns(&ViewColumns, w, cx)),
-            ))
-            .child(layout_tile(
+            ));
+            layouts = layouts.child(layout_tile(
                 "vo-photos",
                 (ViewMode::Photos, mode),
                 t!("view.photos"),
                 mark(Choice::Layout(ViewMode::Photos)),
                 cx.listener(|this, _: &ClickEvent, w, cx| this.view_photos(&ViewPhotos, w, cx)),
             ));
+        }
         let size_block = if choices.contains(&Choice::IconSize) {
             Some(self.icon_size_block(mark(Choice::IconSize), cx))
         } else if choices.contains(&Choice::Density(Density::Standard)) {
