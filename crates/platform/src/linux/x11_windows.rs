@@ -1,13 +1,16 @@
 //! What a program may ask of its own windows under X11, through the window manager's protocol
 //! (EWMH): move and resize one, take it out of the maximized state, read the order the windows
-//! are stacked in. Each call opens a connection of its own to the X server, as these are asked
+//! are stacked in. Most calls open a connection of their own to the X server, as these are asked
 //! rarely (a window placed as it opens, a button pressed, an API request) and GPUI's connection
-//! belongs to its event loop.
+//! belongs to its event loop. The cursor query made on every mouse move of a drag keeps one
+//! connection on its thread instead.
 //!
 //! Wayland has none of this: its protocol gives a client no way to place a window, restore it
 //! for itself or see other windows, so the app finds no window handle there to ask these for.
 //! Raising a window needs nothing here: GPUI sends `_NET_ACTIVE_WINDOW` itself when a window is
 //! activated.
+
+use std::cell::RefCell;
 
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{
@@ -43,6 +46,26 @@ impl Server {
                 .atom,
         )
     }
+}
+
+thread_local! {
+    /// The connection for [`other_window_at_cursor`], which the drag watch asks on every mouse
+    /// move. One connection per move would be wasteful; the query runs on the UI thread.
+    static CURSOR_SERVER: RefCell<Option<Server>> = const { RefCell::new(None) };
+}
+
+fn cursor_server<T>(use_server: impl FnOnce(&Server) -> Option<T>) -> Option<T> {
+    CURSOR_SERVER.with(|server| {
+        let mut server = server.borrow_mut();
+        if server.is_none() {
+            *server = Server::connect();
+        }
+        let result = use_server(server.as_ref()?);
+        if result.is_none() {
+            *server = None;
+        }
+        result
+    })
 }
 
 /// Moves and resizes `window` to `x`, `y` (its content's corner, in X pixels of the screen) and
@@ -116,6 +139,39 @@ pub fn front_to_back() -> Vec<u32> {
         .unwrap_or_default();
     windows.reverse();
     windows
+}
+
+/// Whether the top-level window under the pointer is another one than `home`: another program's
+/// window on top of Arke (e.g. Filee's donut) or outside Arke altogether. `home` can be nested in
+/// a window manager frame, so walk its ancestors; it is still on top when that frame is the one
+/// under the pointer.
+pub fn other_window_at_cursor(home: u32) -> bool {
+    if home == 0 {
+        return false;
+    }
+    cursor_server(|server| {
+        let pointer = server.conn.query_pointer(server.root).ok()?.reply().ok()?;
+        let top = pointer.child;
+        if top == 0 || top == server.root {
+            return Some(true);
+        }
+        let mut window = home;
+        for _ in 0..64 {
+            if window == top {
+                return Some(false);
+            }
+            if window == server.root {
+                return Some(true);
+            }
+            let parent = server.conn.query_tree(window).ok()?.reply().ok()?.parent;
+            if parent == 0 || parent == window {
+                return Some(true);
+            }
+            window = parent;
+        }
+        Some(false)
+    })
+    .unwrap_or(false)
 }
 
 #[cfg(test)]

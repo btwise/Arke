@@ -20,6 +20,7 @@ use arke_platform::linux::partitions;
 use arke_platform::linux::terminal::Terminal;
 use arke_platform::linux::time::{LocalTime, local_time};
 use arke_platform::linux::user_dirs::{UserDir, user_dir};
+use arke_platform::linux::x11_windows;
 use parking_lot::Mutex;
 use rust_i18n::t;
 
@@ -837,6 +838,12 @@ impl Shell for SystemShell {
         cx: &mut gpui::App,
     ) -> Option<flume::Receiver<crate::shell::DragOutEnd>> {
         super::drag_out::start(paths, offers, after_lost_press, window, cx)
+    }
+
+    fn covered_at_cursor(&self, owner: Option<WindowRef>) -> bool {
+        owner
+            .and_then(|window| u32::try_from(window.raw()).ok())
+            .is_some_and(x11_windows::other_window_at_cursor)
     }
 
     // The desktop's clipboard (`clipboard.rs`).
