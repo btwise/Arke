@@ -17,7 +17,6 @@ use gpui::{AnyElement, App, Global, Pixels, RenderImage, Window, img, prelude::*
 
 #[cfg(not(target_os = "linux"))]
 use crate::theme;
-#[cfg(not(target_os = "linux"))]
 use arke_core::file_look::Look;
 #[cfg(not(target_os = "linux"))]
 use gpui::{SvgSize, size};
@@ -98,6 +97,37 @@ struct Themed(HashMap<ThemeKey, Arc<RenderImage>>);
 
 #[cfg(target_os = "linux")]
 impl Global for Themed {}
+
+/// The desktop icon theme's icon for a type known only by its `Look` (an archive opened as a
+/// folder, drawn with its file's icon): the generic theme icon of the kind the look stands for.
+#[cfg(target_os = "linux")]
+pub(crate) fn icon(look: Look, side: Pixels) -> AnyElement {
+    use arke_core::file_look::Art;
+    let kind = match look.art {
+        Art::Doc => FileKind::Document,
+        Art::Sheet | Art::Csv => FileKind::Spreadsheet,
+        Art::Slides => FileKind::Presentation,
+        Art::Pdf => FileKind::Pdf,
+        Art::Text
+        | Art::Log
+        | Art::Markdown
+        | Art::Ebook
+        | Art::Subtitle
+        | Art::Mail
+        | Art::Calendar
+        | Art::Contact => FileKind::Text,
+        Art::Photo | Art::Raw | Art::Vector | Art::Layers => FileKind::Image,
+        Art::Video => FileKind::Video,
+        Art::Audio | Art::Playlist => FileKind::Audio,
+        Art::Archive | Art::Disk | Art::Installer | Art::Android => FileKind::Archive,
+        Art::Code | Art::Data | Art::Config | Art::Script | Art::Registry => FileKind::Code,
+        Art::App | Art::Library => FileKind::Executable,
+        Art::Font => FileKind::Font,
+        Art::Link => FileKind::Shortcut,
+        _ => FileKind::Other,
+    };
+    theme_icon(kind, "", side)
+}
 
 /// The desktop icon theme's icon for files of `kind` with extension `ext` (lowercase, no dot),
 /// `side` wide: the distribution's own file type picture, kept per type and size.
