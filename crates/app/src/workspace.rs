@@ -84,8 +84,7 @@ pub(crate) use sidebar::{
     root_icon,
 };
 pub(crate) use tabmove::MovedTab;
-// Tests check that tooltips stay hidden while a menu is open.
-#[cfg(test)]
+// Tests check that tooltips stay hidden while a menu is open; the hover card honours it too.
 pub(crate) use tooltips::tooltips_hidden;
 pub(crate) use tooltips::{Tooltip, TooltipBelowExt, tooltip};
 

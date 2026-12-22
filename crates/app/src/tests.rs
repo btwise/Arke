@@ -58,6 +58,7 @@ mod folder_merge;
 mod folder_views;
 mod follow_rename;
 mod held_up;
+mod hover_info;
 mod idle;
 mod integration_api;
 mod item_decoration;

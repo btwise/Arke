@@ -725,6 +725,22 @@ settings.font_default:
   it: Predefinito
   pl: Domyślny
   uk: За замовчуванням
+settings.font_size:
+  en: Font size
+  zh-TW: 字體大小
+  zh-CN: 字体大小
+  de: Schriftgröße
+  es: Tamaño de fuente
+  pt-BR: Tamanho da fonte
+  ja: フォントサイズ
+  ru: "Размер шрифта"
+  fr: "Taille de la police"
+  ko: 글꼴 크기
+  th: ขนาดแบบอักษร
+  vi: Kích thước phông chữ
+  it: Dimensione del carattere
+  pl: Rozmiar czcionki
+  uk: Розмір шрифту
 settings.background:
   en: Background image
   zh-TW: 背景圖片
@@ -2661,6 +2677,182 @@ settings.show_hidden:
   it: Mostra elementi nascosti
   pl: Pokaż ukryte elementy
   uk: Показувати приховані елементи
+settings.hover_info:
+  en: Show info on hover
+  zh-TW: 滑鼠停留顯示資訊
+  zh-CN: 鼠标停留显示信息
+  de: Informationen beim Hover anzeigen
+  es: Mostrar información al pasar el cursor
+  pt-BR: Mostrar informações ao passar o cursor
+  ja: ホバーで情報を表示
+  ru: "Показывать сведения при наведении"
+  fr: "Afficher les infos au survol"
+  ko: "마우스를 올리면 정보 표시"
+  th: "แสดงข้อมูลเมื่อวางเมาส์"
+  vi: Hiện thông tin khi di chuột qua
+  it: Mostra informazioni al passaggio
+  pl: Pokaż informacje po najechaniu
+  uk: Показувати відомості при наведенні
+settings.hover_info_desc:
+  en: "Rest for two seconds on a file or folder to see its details"
+  zh-TW: "在檔案或資料夾上停留兩秒即可查看詳細資訊"
+  zh-CN: "在文件或文件夹上停留两秒即可查看详细信息"
+  de: "Zwei Sekunden auf eine Datei oder einen Ordner warten, um Details zu sehen"
+  es: "Detén el cursor dos segundos sobre un archivo o carpeta para ver sus detalles"
+  pt-BR: "Pare o cursor por dois segundos sobre um arquivo ou pasta para ver os detalhes"
+  ja: ファイルやフォルダーに2秒停留すると詳細を表示します
+  ru: "Задержите курсор на файле или папке на две секунды, чтобы увидеть сведения"
+  fr: "Maintenez le curseur deux secondes sur un fichier ou un dossier pour voir ses détails"
+  ko: "파일이나 폴더 위에 2초간 커서를 두면 세부 정보를 표시합니다"
+  th: "วางเมาส์บนไฟล์หรือโฟลเดอร์ 2 วินาทีเพื่อดูรายละเอียด"
+  vi: "Giữ chuột trên tệp hoặc thư mục hai giây để xem chi tiết"
+  it: "Ferma il cursore per due secondi su un file o una cartella per vedere i dettagli"
+  pl: "Zatrzymaj kursor na pliku lub folderze na dwie sekundy, aby zobaczyć szczegóły"
+  uk: "Затримайте курсор на файлі чи папці на дві секунди, щоб побачити відомості"
+settings.hover_info_fields:
+  en: Hover card fields
+  zh-TW: 懸浮資訊卡內容
+  zh-CN: 悬浮信息卡内容
+  de: Felder der Hover-Karte
+  es: Campos de la tarjeta al pasar el cursor
+  pt-BR: Campos do cartão ao passar o cursor
+  ja: ホバーカードの項目
+  ru: "Поля карточки при наведении"
+  fr: "Champs de la fiche au survol"
+  ko: "마우스 오버 카드 항목"
+  th: "ช่องข้อมูลในการ์ดเมื่อวางเมาส์"
+  vi: "Các trường trong thẻ thông tin"
+  it: "Campi della scheda al passaggio"
+  pl: "Pola karty po najechaniu"
+  uk: "Поля картки при наведенні"
+settings.hover_info_fields_desc:
+  en: "Pick the extra details; the card resizes to fit"
+  zh-TW: "選擇要額外顯示的資訊，卡片會自動調整大小"
+  zh-CN: "选择要额外显示的信息，卡片会自动调整大小"
+  de: "Zusatzdetails wählen; die Karte passt ihre Größe an"
+  es: "Elige los detalles extra; la tarjeta se ajusta a su contenido"
+  pt-BR: "Escolha os detalhes extras; o cartão se ajusta ao conteúdo"
+  ja: 追加項目を選択すると、カードが内容に合わせて変わります
+  ru: "Выберите дополнительные сведения: карточка подстроит размер"
+  fr: "Choisissez les détails supplémentaires ; la fiche s'adapte à son contenu"
+  ko: "추가 정보를 선택하면 카드 크기가 내용에 맞게 조절됩니다"
+  th: "เลือกข้อมูลเพิ่มเติม การ์ดจะปรับขนาดตามเนื้อหา"
+  vi: "Chọn thông tin bổ sung; thẻ tự điều chỉnh kích thước"
+  it: "Scegli i dettagli extra: la scheda si adatta al contenuto"
+  pl: "Wybierz dodatkowe szczegóły; karta dopasuje rozmiar do treści"
+  uk: "Виберіть додаткові відомості — картка підлаштує розмір"
+settings.hover_info_opacity:
+  en: Card opacity
+  zh-TW: 資訊卡不透明度
+  zh-CN: 信息卡不透明度
+  de: Kartendeckkraft
+  es: Opacidad de la tarjeta
+  pt-BR: Opacidade do cartão
+  ja: カードの不透明度
+  ru: "Непрозрачность карточки"
+  fr: "Opacité de la fiche"
+  ko: "카드 불투명도"
+  th: "ความทึบของการ์ด"
+  vi: Độ mờ của thẻ
+  it: Opacità della scheda
+  pl: Nieprzezroczystość karty
+  uk: Непрозорість картки
+settings.hover_info_opacity_desc:
+  en: "Make the card see-through; lower values show more of what is behind it"
+  zh-TW: "讓卡片半透明；數值越低，後方內容越明顯"
+  zh-CN: "让卡片半透明；数值越低，后方内容越明显"
+  de: "Die Karte durchscheinend machen; kleinere Werte zeigen mehr vom Hintergrund"
+  es: "Haz la tarjeta translúcida; los valores más bajos muestran más del fondo"
+  pt-BR: "Deixe o cartão translúcido; valores menores mostram mais do fundo"
+  ja: "カードを半透明にします。値を下げるほど背景が透けます"
+  ru: "Сделайте карточку полупрозрачной: чем меньше значение, тем сильнее виден фон"
+  fr: "Rendre la fiche translucide ; plus la valeur est basse, plus l'arrière-plan transparaît"
+  ko: "카드를 반투명하게 합니다. 값이 낮을수록 뒤 내용이 더 잘 보입니다"
+  th: "ทำให้การ์ดโปร่งแสง ค่ายิ่งต่ำยิ่งเห็นเนื้อหาด้านหลังชัดขึ้น"
+  vi: "Làm thẻ trong suốt; giá trị càng thấp càng thấy rõ nội dung phía sau"
+  it: "Rendi la scheda traslucida; valori più bassi mostrano di più lo sfondo"
+  pl: "Spraw, aby karta była półprzezroczysta; niższe wartości pokazują więcej tła"
+  uk: "Зробіть картку напівпрозорою: що менше значення, то більше видно фон"
+settings.hover_field_times:
+  en: Created & accessed
+  zh-TW: 建立與存取時間
+  zh-CN: 创建与访问时间
+  de: Erstellt & zugegriffen
+  es: Creado y acceso
+  pt-BR: Criado e acessado
+  ja: 作成日時とアクセス日時
+  ru: "Создание и доступ"
+  fr: "Création et accès"
+  ko: "만든 날짜 및 접근"
+  th: "สร้างและเข้าถึง"
+  vi: "Tạo và truy cập"
+  it: "Creazione e accesso"
+  pl: "Utworzenie i dostęp"
+  uk: "Створення та доступ"
+settings.hover_field_disk:
+  en: Size on disk
+  zh-TW: 佔用空間
+  zh-CN: 占用空间
+  de: Speicherplatz auf Datenträger
+  es: Tamaño en disco
+  pt-BR: Tamanho no disco
+  ja: ディスク上のサイズ
+  ru: "Размер на диске"
+  fr: "Taille sur le disque"
+  ko: "디스크 사용량"
+  th: "ขนาดบนดิสก์"
+  vi: "Kích thước trên đĩa"
+  it: "Dimensione su disco"
+  pl: "Rozmiar na dysku"
+  uk: "Розмір на диску"
+settings.hover_field_path:
+  en: Full path
+  zh-TW: 完整路徑
+  zh-CN: 完整路径
+  de: Vollständiger Pfad
+  es: Ruta completa
+  pt-BR: Caminho completo
+  ja: 完全なパス
+  ru: "Полный путь"
+  fr: "Chemin complet"
+  ko: "전체 경로"
+  th: "เส้นทางแบบเต็ม"
+  vi: "Đường dẫn đầy đủ"
+  it: "Percorso completo"
+  pl: "Pełna ścieżka"
+  uk: "Повний шлях"
+settings.hover_field_platform:
+  en: System details
+  zh-TW: 系統資訊
+  zh-CN: 系统信息
+  de: Systemdetails
+  es: Detalles del sistema
+  pt-BR: Detalhes do sistema
+  ja: システム情報
+  ru: "Сведения системы"
+  fr: "Détails du système"
+  ko: "시스템 정보"
+  th: "ข้อมูลระบบ"
+  vi: "Thông tin hệ thống"
+  it: "Dettagli di sistema"
+  pl: "Szczegóły systemu"
+  uk: "Відомості системи"
+settings.hover_field_version:
+  en: Version
+  zh-TW: 版本
+  zh-CN: 版本
+  de: Version
+  es: Versión
+  pt-BR: Versão
+  ja: バージョン
+  ru: "Версия"
+  fr: "Version"
+  ko: "버전"
+  th: "เวอร์ชัน"
+  vi: "Phiên bản"
+  it: "Versione"
+  pl: "Wersja"
+  uk: "Версія"
 settings.show_protected:
   en: "Show protected system files"
   zh-TW: "顯示受保護的系統檔案"

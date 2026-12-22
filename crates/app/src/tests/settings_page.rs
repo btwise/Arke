@@ -188,22 +188,29 @@ fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
     let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.default_view = crate::explorer::ViewMode::Photos, cx);
+            s.update(
+                |st| {
+                    st.default_view = crate::explorer::ViewMode::Photos;
+                    st.hover_info = true;
+                },
+                cx,
+            );
         });
     });
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     let mut wrong = Vec::new();
-    for (locale, scale) in [
-        ("en", 100),
-        ("de", 100),
-        ("pl", 100),
-        ("vi", 100),
-        ("th", 100),
-        ("de", 150),
+    for (locale, scale, font_size) in [
+        ("en", 100, 100),
+        ("de", 100, 100),
+        ("pl", 100, 100),
+        ("vi", 100, 100),
+        ("th", 100, 100),
+        ("de", 150, 125),
     ] {
         rust_i18n::set_locale(locale);
         crate::theme::set_scale(scale);
+        crate::theme::set_font_size(font_size);
         // As narrow as the window goes at that scale, and tall enough for a whole page.
         cx.simulate_resize(gpui::size(
             crate::theme::scaled_px(720.),
@@ -212,14 +219,20 @@ fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
         for page in PAGES {
             settings_category(cx, &t!(page));
             let (measured, squeezed) = squeezed_rows(cx);
-            let at = format!("{locale} at {scale}%, {page}");
+            let at = format!("{locale} at {scale}% scale, {font_size}% text, {page}");
             if measured == 0 {
                 wrong.push(format!("{at}: no row was measured"));
             }
             wrong.extend(squeezed.into_iter().map(|w| format!("{at}: {w}")));
         }
     }
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.hover_info = false, cx);
+        });
+    });
     rust_i18n::set_locale("en");
+    crate::theme::set_font_size(100);
     crate::theme::set_scale(100);
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }

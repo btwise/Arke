@@ -212,6 +212,22 @@ pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
+/// Text size, relative to the interface scale; row heights follow only the interface scale.
+pub(super) fn font_size(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Font,
+        t!("settings.font_size"),
+        None,
+        choice(
+            "font-size",
+            &theme::FONT_SIZES.map(|pct| (pct, Cow::Owned(format!("{pct}%")))),
+            p.s.font_size,
+            |st, v: u32| st.font_size = v,
+            p.ui,
+        ),
+    )
+}
+
 /// How tightly the list's rows are packed.
 pub(super) fn density_options() -> [(Density, Cow<'static, str>); 3] {
     [

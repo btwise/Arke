@@ -450,7 +450,7 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
         view.update(cx, |v, _| {
             assert_eq!(
                 v.conflict_rows(),
-                Some(vec![("a.txt".to_owned(), true, Choice::KeepBoth)])
+                Some(vec![("a.txt".to_owned(), true, Choice::Replace)])
             );
             let (title, body, _) = v.conflict_text().unwrap();
             assert_eq!(title, t!("conflict.title"));
@@ -479,22 +479,11 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
         });
         elevated(&shell).pop().unwrap()
     };
-    // Enter: Keep both, the choice each item starts with.
+    // Enter: Replace, the choice each file starts with; on the file as the dialog listed it.
     ask(cx);
     cx.simulate_keystrokes("enter");
-    let both = settled(cx, 1);
-    assert_eq!(both.op, op);
-    assert_eq!(
-        both.items,
-        [
-            placed(&a, Landing::Renamed("a (2).txt".into())),
-            placed(&b, Landing::Free),
-        ]
-    );
-    // Replace, by its key: on the file as the dialog listed it.
-    ask(cx);
-    cx.simulate_keystrokes("2 enter");
-    let replace = settled(cx, 2);
+    let replace = settled(cx, 1);
+    assert_eq!(replace.op, op);
     assert_eq!(
         replace.items,
         [placed(&a, Landing::Replaces), placed(&b, Landing::Free)]
@@ -506,6 +495,17 @@ fn name_conflicts_are_settled_before_running_as_administrator(cx: &mut TestAppCo
             size: 7,
             modified: at,
         }]
+    );
+    // Keep both, by its key.
+    ask(cx);
+    cx.simulate_keystrokes("1 enter");
+    let both = settled(cx, 2);
+    assert_eq!(
+        both.items,
+        [
+            placed(&a, Landing::Renamed("a (2).txt".into())),
+            placed(&b, Landing::Free),
+        ]
     );
     // Skip, by its button: only the free item goes.
     ask(cx);
@@ -618,8 +618,8 @@ fn names_settled_before_continue_are_not_asked_again(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\pf"));
     cx.simulate_keystrokes("ctrl-v");
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
-    // Replace (Right from Keep both), then go.
-    cx.simulate_keystrokes("right enter");
+    // Replace is the default choice; Enter goes on.
+    cx.simulate_keystrokes("enter");
     wait_until(cx, &view, "refused", |v| v.running.count() == 0);
     cx.run_until_parked();
     let (_, _, ask) = last_job(cx);

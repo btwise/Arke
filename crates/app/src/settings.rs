@@ -1116,6 +1116,8 @@ pub(crate) struct Settings {
     pub(crate) material: Material,
     /// UI font name; empty means default.
     pub(crate) font: String,
+    /// Text size in percent (80..=125), on top of the interface scale.
+    pub(crate) font_size: u32,
     /// Image drawn under the file list.
     pub(crate) background_image: Option<PathBuf>,
     /// Background image opacity in percent.
@@ -1129,6 +1131,20 @@ pub(crate) struct Settings {
     pub(crate) sidebar_split: f32,
     /// Show hidden items (Ctrl+H, applies to all tabs).
     pub(crate) show_hidden: bool,
+    /// Show a details card when the pointer rests on a file or folder.
+    pub(crate) hover_info: bool,
+    /// Hover card: include creation and access times.
+    pub(crate) hover_info_times: bool,
+    /// Hover card: include the space the item takes on disk.
+    pub(crate) hover_info_disk: bool,
+    /// Hover card: include the item's full path.
+    pub(crate) hover_info_path: bool,
+    /// Hover card: include Windows attributes or Unix permissions.
+    pub(crate) hover_info_platform: bool,
+    /// Hover card: include a program's version resource when one is available.
+    pub(crate) hover_info_version: bool,
+    /// Hover card background opacity in percent (60-100); lower is more see-through.
+    pub(crate) hover_info_opacity: u8,
     pub(crate) start_location: StartLocation,
     /// Show file extensions. When off the list shows only the stem; rename still edits the full name.
     pub(crate) show_extensions: bool,
@@ -1438,12 +1454,20 @@ impl Default for Settings {
             nav_pane_bar: Vec::new(),
             layout_tip_seen: false,
             font: String::new(),
+            font_size: 100,
             background_image: None,
             background_opacity: 20,
             ui_scale: 100,
             sidebar_width: 0.,
             sidebar_split: 0.,
             show_hidden: false,
+            hover_info: false,
+            hover_info_times: true,
+            hover_info_disk: true,
+            hover_info_path: true,
+            hover_info_platform: true,
+            hover_info_version: true,
+            hover_info_opacity: 90,
             start_location: StartLocation::default(),
             show_extensions: true,
             show_thumbnails: true,

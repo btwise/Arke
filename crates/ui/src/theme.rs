@@ -173,6 +173,29 @@ pub fn scale_pct() -> u32 {
     SCALE_PCT.load(Ordering::Relaxed)
 }
 
+// --- Text size ---
+
+/// Text size in percent, applied on top of the interface scale.
+static FONT_SIZE_PCT: AtomicU32 = AtomicU32::new(100);
+
+/// The text sizes Settings offers, in percent.
+pub const FONT_SIZES: [u32; 5] = [80, 90, 100, 110, 125];
+
+/// Sets the text size (percent). Returns whether it changed; every window repaints.
+pub fn set_font_size(pct: u32) -> bool {
+    let pct = pct.clamp(FONT_SIZES[0], FONT_SIZES[FONT_SIZES.len() - 1]);
+    if FONT_SIZE_PCT.swap(pct, Ordering::Relaxed) == pct {
+        return false;
+    }
+    LOOK.fetch_add(1, Ordering::Relaxed);
+    true
+}
+
+/// The text size, in percent.
+pub fn font_size_pct() -> u32 {
+    FONT_SIZE_PCT.load(Ordering::Relaxed)
+}
+
 /// A size in logical pixels at 100%, multiplied by the interface scale.
 pub fn scaled_px(base: f32) -> Pixels {
     px(base * scale_pct() as f32 / 100.)
@@ -188,22 +211,34 @@ macro_rules! scaled {
     };
 }
 
+/// A font size at 100%, multiplied by the interface scale and then by the text size. Row heights
+/// and spacing use [`scaled!`], so changing only the text size never moves the layout.
+macro_rules! scaled_font {
+    ($name:ident, $base:expr) => {
+        #[doc = concat!(stringify!($base), " px at 100%, at the current interface scale and text size.")]
+        #[inline]
+        pub fn $name() -> Pixels {
+            px($base * scale_pct() as f32 / 100. * font_size_pct() as f32 / 100.)
+        }
+    };
+}
+
 // Tiny marks beside other text only (a menu button's access key, counts and sort numbers);
 // everything else reads at 12 px or more, key labels too (`components::Keycap`).
-scaled!(fs_11, 11.);
+scaled_font!(fs_11, 11.);
 // Secondary text: dates, types, sizes, captions, hints; a panel's labels.
-scaled!(fs_12, 12.);
+scaled_font!(fs_12, 12.);
 // Dense body: card headings, Properties' labels, the corner cards' text.
-scaled!(fs_13, 13.);
+scaled_font!(fs_13, 13.);
 // Body: list names, menu items, sidebar items, a nav group's heading, settings rows, dialog text
 // (WinUI's body size).
-scaled!(fs_14, 14.);
+scaled_font!(fs_14, 14.);
 // A dialog's title and a page's section headings, semibold.
-scaled!(fs_15, 15.);
+scaled_font!(fs_15, 15.);
 // A window's or a hero's title (Properties, About), semibold.
-scaled!(fs_20, 20.);
+scaled_font!(fs_20, 20.);
 // Page titles (Home, Settings), semibold.
-scaled!(fs_24, 24.);
+scaled_font!(fs_24, 24.);
 
 // --- Spacing and heights (multiples of 4) ---
 

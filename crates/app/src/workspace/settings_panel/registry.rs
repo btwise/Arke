@@ -18,6 +18,7 @@ use super::{
     search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
+use crate::explorer::hover_info::Field;
 use crate::settings::{HomePart, Settings};
 use crate::theme;
 
@@ -659,6 +660,17 @@ pub(super) static ROWS: &[Row] = &[
         Cow::Owned(s.font.clone())
     })),
     Row::new(
+        (P::Appearance, G::Type, 15),
+        "font-size",
+        "settings.font_size",
+        appearance::font_size,
+    )
+    .words(&["text size", "font size"])
+    .holds(plain!(font_size, |s| Cow::Owned(format!(
+        "{}%",
+        s.font_size
+    )))),
+    Row::new(
         (P::Appearance, G::Type, 20),
         "ui-scale",
         "settings.ui_scale",
@@ -813,6 +825,47 @@ pub(super) static ROWS: &[Row] = &[
         files::preview_pane,
     )
     .holds(on_off!(preview_pane)),
+    Row::new(
+        (P::Browsing, G::Clicking, 90),
+        "hover-info",
+        "settings.hover_info",
+        files::hover_info,
+    )
+    .words(&["tooltip", "hover"])
+    .holds(on_off!(hover_info)),
+    Row::new(
+        (P::Browsing, G::Clicking, 100),
+        "hover-info-fields",
+        "settings.hover_info_fields",
+        files::hover_info_fields,
+    )
+    .when(|p| p.s.hover_info)
+    .sub()
+    .holds(Holds::Value(Value {
+        differs: |s, d| Field::ALL.iter().any(|f| f.enabled(s) != f.enabled(d)),
+        copy: |to, from| {
+            for field in Field::ALL {
+                if field.enabled(from) != field.enabled(to) {
+                    field.toggle(to);
+                }
+            }
+        },
+        words: |s| Field::words(s),
+    })),
+    Row::new(
+        (P::Browsing, G::Clicking, 95),
+        "hover-info-opacity",
+        "settings.hover_info_opacity",
+        files::hover_info_opacity,
+    )
+    .when(|p| p.s.hover_info)
+    .sub()
+    .words(&["opacity", "transparent", "translucent", "see-through"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.hover_info_opacity != d.hover_info_opacity,
+        copy: |to, from| to.hover_info_opacity = from.hover_info_opacity,
+        words: |s| Cow::Owned(format!("{}%", s.hover_info_opacity)),
+    })),
     Row::new(
         (P::Browsing, G::ViewSort, 10),
         "default-view",

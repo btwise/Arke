@@ -96,7 +96,7 @@ fn merges_and_asks_only_inside(cx: &mut TestAppContext, linked: bool) {
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
     assert_eq!(
         rows(&view, cx),
-        [(r"Skill\SKILL.md".to_owned(), true, Choice::KeepBoth)],
+        [(r"Skill\SKILL.md".to_owned(), true, Choice::Replace)],
         "no row for the folder itself"
     );
     let (_, body, _) = view.update(cx, |v, _| v.conflict_text()).unwrap();

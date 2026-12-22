@@ -47,6 +47,7 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_white_paper(look.tint == crate::settings::Tint::White);
     crate::prefs::apply(&look, cx);
     theme::set_font(&look.font);
+    theme::set_font_size(look.font_size);
     theme::set_scale(look.ui_scale);
     theme::set_sidebar_base(look.sidebar_width);
     theme::set_density(look.density);

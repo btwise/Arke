@@ -83,7 +83,7 @@ jobs:
           # The checkout action writes its safe.directory entry into a temporary HOME that is
           # deleted when the step ends. Inside the container the workspace is owned by the
           # host runner, so git needs the exception per command (git -c) here.
-          git -c safe.directory="$GITHUB_WORKSPACE" add -A -- Cargo.toml CHANGELOG.md \
+          git -c safe.directory="$GITHUB_WORKSPACE" add -A -- Cargo.toml Cargo.lock CHANGELOG.md \
             CHANGELOG.zh-CN.md CHANGELOG.zh-TW.md .changeset crates/app/assets/whats_new
           git -c safe.directory="$GITHUB_WORKSPACE" diff --cached --binary HEAD > version.patch
           echo "version patch: $(wc -c < version.patch) bytes"

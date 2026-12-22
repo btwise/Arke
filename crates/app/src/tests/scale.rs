@@ -25,6 +25,44 @@ fn interface_scale_multiplies_themed_sizes() {
     assert_eq!(theme::scale_pct(), 80);
 }
 
+/// The text size multiplies fonts on top of the interface scale; row heights follow only the
+/// interface scale. Out-of-range values are clamped.
+#[test]
+fn font_size_scales_text_only() {
+    assert!(!theme::set_font_size(100), "100% is already the default");
+    assert_eq!(theme::fs_12(), px(12.));
+    assert_eq!(theme::h_row(), px(32.));
+    assert!(theme::set_font_size(125));
+    assert_eq!(theme::fs_12(), px(15.));
+    assert_eq!(theme::h_row(), px(32.));
+    theme::set_scale(150);
+    assert_eq!(theme::fs_12(), px(22.5));
+    assert_eq!(theme::h_row(), px(48.));
+    theme::set_scale(80);
+    assert_eq!(theme::fs_12(), px(12.));
+    theme::set_font_size(1000);
+    assert_eq!(theme::font_size_pct(), 125);
+    theme::set_font_size(1);
+    assert_eq!(theme::font_size_pct(), 80);
+    theme::set_font_size(100);
+    theme::set_scale(100);
+}
+
+/// The text size is saved, and old files without it load with the default.
+#[test]
+fn font_size_persists() {
+    let s = Settings {
+        font_size: 110,
+        ..Settings::default()
+    };
+    let json = serde_json::to_string(&s).unwrap();
+    let back: Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.font_size, 110);
+    let old: Settings = serde_json::from_str(r#"{"ui_scale":125}"#).unwrap();
+    assert_eq!(old.font_size, 100);
+    assert_eq!(old.ui_scale, 125);
+}
+
 /// The scale and the dragged sidebar width are saved, and old files without them
 /// load with the defaults.
 #[test]

@@ -484,6 +484,12 @@ impl Explorer {
                     }
                 }),
             )
+            // The details card: one tooltip per item, after a deliberate pause. GPUI lays it out
+            // at its minimum size and flips it at the window edge.
+            .when(crate::prefs::hover_info(), |d| {
+                d.tooltip(crate::explorer::hover_info::tooltip(ix, cx))
+                    .tooltip_show_delay(std::time::Duration::from_secs(2))
+            })
     }
 
     /// The name and badges in a Details row's Name column. The compare badge and the cloud glyph

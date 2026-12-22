@@ -4,15 +4,21 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, Focusable as _, SharedString, Window, div,
+    prelude::*,
+};
 use rust_i18n::t;
 
 use super::rows::{
     card, choice, command_field, set, sub_row, sub_row_with, switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::DragDefault;
+use crate::explorer::hover_info::Field;
+use crate::keynav::KeyStop as _;
 use crate::settings::{NavScope, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -53,6 +59,142 @@ on_off_row!(
     "show-hidden",
     show_hidden
 );
+on_off_row!(
+    hover_info,
+    Icon::Info,
+    t!("settings.hover_info"),
+    Some(t!("settings.hover_info_desc")),
+    "hover-info",
+    hover_info
+);
+
+/// The extra details the hover card shows, as chips that can be switched independently.
+pub(super) fn hover_info_fields(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    div()
+        .debug_selector(|| "hover-info-fields".to_owned())
+        .child(card(
+            Icon::Info,
+            t!("settings.hover_info_fields"),
+            Some(t!("settings.hover_info_fields_desc")),
+            field_chips(p.s),
+        ))
+        .into_any_element()
+}
+
+fn field_chips(s: &Settings) -> AnyElement {
+    let chip = |field: Field| {
+        let on = field.enabled(s);
+        div()
+            .id(("hover-field-chip", field as usize))
+            .a11y_toggle(field.label().into_owned(), on)
+            .key_stop()
+            .h(theme::s_24())
+            .px(theme::s_12())
+            .flex()
+            .items_center()
+            .rounded(theme::R_FULL)
+            .border_1()
+            .cursor_pointer()
+            .text_size(theme::fs_12())
+            .when(on, |d| {
+                d.bg(theme::signal_wash())
+                    .border_color(theme::signal_line())
+                    .text_color(theme::text())
+            })
+            .when(!on, |d| {
+                d.border_color(theme::line_strong())
+                    .text_color(theme::text_subtle())
+                    .hover(|s| s.bg(theme::wash()))
+            })
+            .child(SharedString::from(field.label().into_owned()))
+            .on_click(move |_, _, cx| set(cx, move |st| field.toggle(st)))
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .justify_end()
+        .gap(theme::s_6())
+        .children(Field::ALL.into_iter().map(chip))
+        .into_any_element()
+}
+
+/// The hover card's background opacity, 60% (quite see-through) to 100% (solid).
+pub(super) fn hover_info_opacity(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    const MIN: u8 = 60;
+    const MAX: u8 = 100;
+    let value = p.s.hover_info_opacity.clamp(MIN, MAX);
+    let fraction = f32::from(value - MIN) / f32::from(MAX - MIN);
+    let track = crate::slider::slider(
+        fraction,
+        std::rc::Rc::clone(&p.panel.slider_drag),
+        std::rc::Rc::new(|fraction: f32, _: &mut Window, cx: &mut App| {
+            let value = (f32::from(MIN) + fraction * f32::from(MAX - MIN)).round() as u8;
+            set_hover_opacity(value.clamp(MIN, MAX), cx);
+        }),
+    )
+    .w(theme::scaled_px(140.));
+    // A tab stop of its own, as the background's opacity slider: Left and Right move it by 5,
+    // Page Up and Page Down by 20, Home and End to either end (#322).
+    let slider = div()
+        .id("hover-info-opacity")
+        .a11y(
+            gpui::Role::Slider,
+            t!("settings.hover_info_opacity").into_owned(),
+        )
+        .a11y_node(move |node| {
+            node.set_numeric_value(f64::from(value));
+            node.set_min_numeric_value(f64::from(MIN));
+            node.set_max_numeric_value(f64::from(MAX));
+            node.set_numeric_value_step(5.);
+        })
+        .key_stop()
+        .rounded(theme::r_8())
+        .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            let to = match event.keystroke.key.as_str() {
+                "left" | "down" => value.saturating_sub(5).max(MIN),
+                "right" | "up" => value.saturating_add(5).min(MAX),
+                "pagedown" => value.saturating_sub(20).max(MIN),
+                "pageup" => value.saturating_add(20).min(MAX),
+                "home" => MIN,
+                "end" => MAX,
+                _ => return,
+            };
+            cx.stop_propagation();
+            set_hover_opacity(to, cx);
+        })
+        .child(track)
+        .into_any_element();
+    sub_row_with(
+        t!("settings.hover_info_opacity"),
+        Some(t!("settings.hover_info_opacity_desc")),
+        div()
+            .flex()
+            .items_center()
+            .gap(theme::s_12())
+            .child(slider)
+            .child(
+                div()
+                    .w(theme::scaled_px(40.))
+                    .text_color(theme::text_muted())
+                    .child(format!("{value}%")),
+            )
+            .into_any_element(),
+    )
+}
+
+fn set_hover_opacity(value: u8, cx: &mut App) {
+    if SettingsStore::global(cx)
+        .read(cx)
+        .settings
+        .hover_info_opacity
+        != value
+    {
+        set(cx, |st| st.hover_info_opacity = value);
+    }
+}
 on_off_line!(
     hide_dotfiles,
     t!("settings.hide_dotfiles"),

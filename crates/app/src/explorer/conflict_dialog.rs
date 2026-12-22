@@ -1,7 +1,8 @@
 //! The name conflict dialog: one per copy or move, listing every item whose name is taken where
 //! it goes (nested ones by their path), with both sides' size and modified date and the newer one
-//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. The
-//! job waits on its own thread for the answer (`conflicts::settle_with_user`).
+//! marked, and a choice per item (Keep both, Replace, Skip) plus buttons that set them all. Replace
+//! is the choice each file starts with where it is offered (a file over a file); the rest start
+//! with Keep both. The job waits on its own thread for the answer (`conflicts::settle_with_user`).
 //!
 //! Like the confirmation dialog (`confirm.rs`) it covers the whole window and owns the keyboard
 //! while open: Enter goes on with the choices shown, Esc cancels (nothing runs), Up and Down move
@@ -255,8 +256,22 @@ impl Explorer {
                 continue;
             }
             let (title, body) = question(&ask);
+            // Replace is the default where the item allows it (a file over a file); a file
+            // against a folder or a link can only keep both or skip, so Keep both stays.
+            let choices: Vec<Choice> = ask
+                .scan
+                .conflicts
+                .iter()
+                .map(|c| {
+                    if c.allows(Choice::Replace) {
+                        Choice::Replace
+                    } else {
+                        Choice::KeepBoth
+                    }
+                })
+                .collect();
             let open = Dialog {
-                choices: vec![Choice::KeepBoth; ask.scan.conflicts.len()],
+                choices,
                 ask,
                 cursor: 0,
                 title: title.into(),

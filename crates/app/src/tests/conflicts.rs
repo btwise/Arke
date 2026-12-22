@@ -103,8 +103,8 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
     assert_eq!(
         rows(&view, cx),
         [
-            ("a.txt".to_owned(), true, Choice::KeepBoth),
-            (r"Docs\sub\deep.txt".to_owned(), true, Choice::KeepBoth),
+            ("a.txt".to_owned(), true, Choice::Replace),
+            (r"Docs\sub\deep.txt".to_owned(), true, Choice::Replace),
             ("Report".to_owned(), false, Choice::KeepBoth),
         ]
     );
@@ -115,19 +115,20 @@ fn each_rows_choice_reaches_the_engine(cx: &mut TestAppContext) {
     let detail = cx.update(|_, cx| OpCenter::jobs(cx).last().unwrap().detail());
     assert_eq!(detail, t!("ops.state_asking"));
 
-    // a.txt: Replace (Right from Keep both). The deep file: Skip, then Keep both again with
-    // Left. Report: Replace isn't offered, so "2" leaves it, and Skip takes.
-    cx.simulate_keystrokes("right down 3 left down 2");
+    // a.txt: Keep both (Left from Replace). The deep file: Skip, then Replace again with Left.
+    // Report: Replace isn't offered, so "2" leaves it.
+    cx.simulate_keystrokes("left down 3 left down 2");
     assert_eq!(
         rows(&view, cx),
         [
-            ("a.txt".to_owned(), true, Choice::Replace),
+            ("a.txt".to_owned(), true, Choice::KeepBoth),
             (r"Docs\sub\deep.txt".to_owned(), true, Choice::Replace),
             ("Report".to_owned(), false, Choice::KeepBoth),
         ],
         "Left from Skip is Replace; Report has no Replace"
     );
-    cx.simulate_keystrokes("3 up 1 enter");
+    // Report: Skip; the deep file: Keep both; a.txt: Replace again.
+    cx.simulate_keystrokes("3 up 1 up right enter");
     wait_until(cx, &view, "runs", |v| v.running.count() == 0);
     assert!(!asking(&view, cx));
     let [op] = settled(&shell).try_into().unwrap();
@@ -275,7 +276,8 @@ fn thousands_of_conflicts_draw_only_what_is_in_view(cx: &mut TestAppContext) {
         "End shows the last"
     );
     assert!(cx.debug_bounds("conflict-row-0").is_none());
-    cx.simulate_keystrokes("enter");
+    // Keep both for all, so every one gets a name of its own.
+    cx.simulate_keystrokes("ctrl-1 enter");
     wait_until(cx, &view, "runs", |v| v.running.count() == 0);
     let [op] = settled(&shell).try_into().unwrap();
     let kept: std::collections::HashSet<String> = op
@@ -306,7 +308,7 @@ fn a_merging_move_asks_inside_and_empties_its_folders(cx: &mut TestAppContext) {
     wait_until(cx, &view, "asks", |v| v.conflict_rows().is_some());
     assert_eq!(
         rows(&view, cx),
-        [(r"Docs\sub\deep.txt".to_owned(), true, Choice::KeepBoth)]
+        [(r"Docs\sub\deep.txt".to_owned(), true, Choice::Replace)]
     );
     cx.simulate_keystrokes("2 enter");
     wait_until(cx, &view, "runs", |v| v.running.count() == 0);

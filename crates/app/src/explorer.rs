@@ -77,6 +77,7 @@ mod refresh_flash;
 pub(crate) mod restore_undo;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
+pub(crate) mod hover_info;
 pub(crate) mod scope;
 mod search;
 pub(crate) mod search_select;
