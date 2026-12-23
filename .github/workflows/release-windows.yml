@@ -161,7 +161,11 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           mkdir -p dist
-          cp artifacts/x64/* artifacts/arm64/* dist/
+          # x64 and arm64 both carry THIRD_PARTY_LICENSES.md and the notes; copy one directory
+          # at a time so cp never sees the same destination name twice in one call.
+          for dir in artifacts/x64 artifacts/arm64; do
+            cp "$dir"/* dist/
+          done
           x64=(dist/arke-*.exe)
           version=
           for f in "${x64[@]}"; do
