@@ -89,7 +89,9 @@ pub(crate) enum Protocol {
     WebDav,
     Ftp,
     /// Linux only: a GVfs backend reached through its own URI scheme, mounted in user space.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Nfs,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Afp,
 }
 
@@ -132,6 +134,7 @@ fn letter_typed(options: &[Option<char>], at: usize, key: &str) -> Option<usize>
 /// Choices for the add dialog. FTP, SFTP and WebDAV are built in; Linux adds the GVfs backends
 /// that are actually installed on this machine, so a missing package is never offered.
 fn protocols() -> Vec<Protocol> {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut all = vec![
         Protocol::Smb,
         Protocol::Sftp,

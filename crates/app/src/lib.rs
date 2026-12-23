@@ -133,6 +133,7 @@ mod palette;
 mod phone_host;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)
 use platform::paths;
+#[cfg(target_os = "linux")]
 mod partition_props;
 mod place_names;
 mod platform;
