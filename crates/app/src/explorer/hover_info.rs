@@ -101,7 +101,7 @@ pub(crate) struct HoverInfoCard {
 pub(crate) fn tooltip(
     ix: usize,
     cx: &mut Context<Explorer>,
-) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+) -> impl Fn(&mut Window, &mut App) -> AnyView + use<> {
     let source = cx.entity().downgrade();
     move |_, cx| {
         let Some(explorer) = source.upgrade() else {
@@ -120,7 +120,7 @@ pub(crate) fn tooltip(
             .model
             .as_ref()
             .map(|m| m.path.join(entry.name.as_ref()));
-        let details = path.as_ref().map(|p| shell.file_details(p));
+        let details = path.as_ref().map(|p| shell.file_details_ui(p));
 
         let mut rows: Vec<(Cow<'static, str>, SharedString, bool)> = Vec::new();
         let time = |at: Option<std::time::SystemTime>| {

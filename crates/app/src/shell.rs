@@ -1077,6 +1077,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = path;
         FileDetails::default()
     }
+    /// UI-thread-safe counterpart of [`Self::file_details`], for the hover details card, whose
+    /// tooltip builder runs on the UI thread. Reads one item's attributes only and never downloads
+    /// a cloud file; implemented without the background-thread assertion.
+    fn file_details_ui(&self, path: &Path) -> FileDetails {
+        let _ = path;
+        FileDetails::default()
+    }
     /// Folders pinned to Quick Access in Windows' File Explorer, in Explorer's order. `None` when
     /// they could not be read; `Some` of an empty list when none are pinned. Read only: Arke never
     /// changes Windows' Quick Access. Background thread.

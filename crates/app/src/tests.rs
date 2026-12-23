@@ -2013,11 +2013,15 @@ impl Shell for FakeShell {
         Ok(offered)
     }
 
-    fn file_details(&self, _: &Path) -> crate::shell::FileDetails {
+    fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "file details read on the UI thread"
         );
+        self.file_details_ui(path)
+    }
+
+    fn file_details_ui(&self, _: &Path) -> crate::shell::FileDetails {
         crate::shell::FileDetails {
             accessed: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
             size_on_disk: Some(8192),

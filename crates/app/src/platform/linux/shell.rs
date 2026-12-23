@@ -1138,6 +1138,10 @@ impl Shell for SystemShell {
 
     /// Last access time (`statx`) and the space on disk (`stx_blocks`).
     fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
+        self.file_details_ui(path)
+    }
+
+    fn file_details_ui(&self, path: &Path) -> crate::shell::FileDetails {
         arke_platform::linux::file_details::details(path)
     }
 

@@ -2429,8 +2429,12 @@ impl Shell for WinShell {
     }
 
     fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
-        use std::os::windows::fs::MetadataExt;
         debug_assert!(!arke_core::fs::is_ui_thread());
+        self.file_details_ui(path)
+    }
+
+    fn file_details_ui(&self, path: &Path) -> crate::shell::FileDetails {
+        use std::os::windows::fs::MetadataExt;
         let Ok(meta) = std::fs::symlink_metadata(path) else {
             return crate::shell::FileDetails::default();
         };

@@ -2250,6 +2250,12 @@ impl Shell for RemoteShell {
         }
         self.inner.file_details(path)
     }
+    fn file_details_ui(&self, path: &Path) -> crate::shell::FileDetails {
+        if off_disk(path) {
+            return crate::shell::FileDetails::default();
+        }
+        self.inner.file_details_ui(path)
+    }
     fn set_attributes(&self, paths: &[PathBuf], set: u32, clear: u32) -> Result<(), ShellError> {
         all_on_disk(paths)?;
         self.inner.set_attributes(paths, set, clear)
