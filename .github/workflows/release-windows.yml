@@ -1,0 +1,242 @@
+# Builds Windows packages for x64 and arm64 and publishes them as a GitHub Release with no
+# Linux files, on demand from the Actions tab. Fork-friendly: it needs no release signing
+# secret and does not run release.yml or touch Linux builds.
+#
+# Run workflow -> release-windows, pick the channel (rc/stable/nightly) and optionally the RC
+# number. The version follows `cargo xtask release-version` (a minor changeset here gives
+# 0.16.0-rc.1). Assets: arke-<version>.exe, arke-<version>-arm64.exe, their setup installers,
+# .sha256 files, .pdb symbols, THIRD_PARTY_LICENSES.md and the release notes; rc and nightly
+# releases are marked prerelease.
+#
+# It is also called by release-all.yml with `publish: false`: then it only builds and uploads
+# its artifacts, and release-all publishes Linux and Windows together in one release.
+#
+# Notes:
+# - stable consumes pending changesets with `cargo xtask version` during the builds. The
+#   publish job commits the version bump (Cargo.toml, Cargo.lock, the changelogs, removed
+#   changesets) back to the dispatched branch and tags the release at that commit, so the source
+#   stays in step with the published version. It needs `contents: write`; if the branch is
+#   protected and rejects the push, the job stops before publishing. With no pending
+#   changesets, stable packages the current Cargo.toml version as is.
+# - No .minisig signatures (those need MINISIGN_SECRET_KEY, Arke's own update key). The
+#   installers and portable exes work normally; Arke's self-updater refuses unsigned releases.
+name: release-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        options: [rc, stable, nightly]
+        default: rc
+      number:
+        description: "RC number (empty: next after existing v*-rc.* tags)"
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: string
+        default: rc
+      number:
+        description: "RC number (empty: next after existing v*-rc.* tags)"
+        type: string
+        default: ""
+      publish:
+        description: "Publish the release (false when called by release-all)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-windows-${{ matrix.arch }}
+          workspaces: ". -> target/dist"
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-about
+      - name: add ARM64 target
+        if: matrix.arch == 'arm64'
+        run: rustup target add aarch64-pc-windows-msvc
+      # The installers (installer/arke.iss) need Inno Setup 6.7.4 or later (#406).
+      - name: install Inno Setup
+        uses: ./.github/actions/install-inno-setup # zizmor: ignore[self-repository] actionlint does not accept $/ yet; the checkout above is this commit
+      - name: resolve version
+        shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_NUMBER: ${{ inputs.number }}
+        run: |
+          set -euo pipefail
+          has_changesets=$(find .changeset -maxdepth 1 -type f -name '*.md' ! -name 'README.md' -print -quit)
+          if [ "$INPUT_CHANNEL" = stable ] && [ -n "$has_changesets" ]; then
+            echo "stable: consuming pending changesets with cargo xtask version"
+            cargo xtask version
+          fi
+          args=("$INPUT_CHANNEL")
+          if [ -n "$INPUT_NUMBER" ]; then args+=(--number "$INPUT_NUMBER"); fi
+          version=$(cargo xtask release-version "${args[@]}")
+          echo "ARKE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARKE_TAG=v$version" >> "$GITHUB_ENV"
+          echo "building Arke $version ($INPUT_CHANNEL, ${{ matrix.arch }})"
+      - name: build
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          NUMBER: ${{ inputs.number }}
+          ARCH: ${{ matrix.arch }}
+          ARKE_REQUIRE_SETUP: "1"
+        run: |
+          args=("$CHANNEL" --arch "$ARCH")
+          if [ -n "$NUMBER" ]; then args+=(--number "$NUMBER"); fi
+          cargo xtask build "${args[@]}"
+          ls -l dist
+      - name: capture consumed changesets
+        if: ${{ matrix.arch == 'x64' && inputs.channel == 'stable' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -A -- Cargo.toml Cargo.lock CHANGELOG.md CHANGELOG.zh-CN.md CHANGELOG.zh-TW.md \
+            .changeset crates/app/assets/whats_new
+          git diff --cached --binary HEAD > version.patch
+          echo "version patch: $(wc -c < version.patch) bytes"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.arch == 'x64' && inputs.channel == 'stable' }}
+        with:
+          name: release-windows-stable-patch
+          path: version.patch
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build-windows
+    if: ${{ github.event_name == 'workflow_dispatch' || inputs.publish }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # Checkout only for stable: the version commit is pushed back with the artifacts' files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          name: release-windows-stable-patch
+          path: stable-patch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows-x64
+          path: artifacts/x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows-arm64
+          path: artifacts/arm64
+      - name: collect dist and check versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
+          cp artifacts/x64/* artifacts/arm64/* dist/
+          x64=(dist/arke-*.exe)
+          version=
+          for f in "${x64[@]}"; do
+            case "$f" in
+              *-setup.exe|*-arm64.exe) continue ;;
+            esac
+            version=${f#dist/arke-}
+            version=${version%.exe}
+            break
+          done
+          if [ -z "$version" ]; then
+            echo "::error::no Windows x64 executable in the artifacts"
+            exit 1
+          fi
+          arm=(dist/arke-*-arm64.exe)
+          arm_version=
+          for f in "${arm[@]}"; do
+            case "$f" in
+              *-setup.exe) continue ;;
+            esac
+            arm_version=${f#dist/arke-}
+            arm_version=${arm_version%-arm64.exe}
+            break
+          done
+          if [ -z "$arm_version" ] || [ "$version" != "$arm_version" ]; then
+            echo "::error::x64 built $version but arm64 built ${arm_version:-nothing}"
+            exit 1
+          fi
+          for f in "dist/arke-$version-setup.exe" "dist/arke-$version-arm64-setup.exe" \
+            "dist/arke-$version.md" "dist/THIRD_PARTY_LICENSES.md"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::missing $f in the artifacts"
+              exit 1
+            fi
+          done
+          echo "version: $version"
+          echo "ARKE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARKE_TAG=v$version" >> "$GITHUB_ENV"
+      - name: commit consumed changesets
+        if: ${{ inputs.channel == 'stable' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ ! -s stable-patch/version.patch ]; then
+            echo "no pending changesets were consumed; nothing to commit"
+            exit 0
+          fi
+          git apply --index --whitespace=nowarn stable-patch/version.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): v$ARKE_VERSION"
+          gh auth setup-git
+          git push origin "HEAD:$BRANCH"
+          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          flags=(--title "Arke $ARKE_VERSION (Windows)")
+          if [ "$CHANNEL" != "stable" ]; then
+            flags+=(--prerelease)
+          fi
+          target="${RELEASE_TARGET:-$GITHUB_SHA}"
+          if gh release view "$ARKE_TAG" >/dev/null 2>&1; then
+            echo "release $ARKE_TAG already exists; uploading Windows assets"
+            gh release upload "$ARKE_TAG" dist/* --clobber
+          else
+            gh release create "$ARKE_TAG" dist/* "${flags[@]}" \
+              --notes-file "dist/arke-$ARKE_VERSION.md" \
+              --target "$target"
+          fi
+          echo "published $ARKE_TAG"

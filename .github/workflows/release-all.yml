@@ -1,0 +1,175 @@
+# Builds Linux (x86_64/aarch64) and Windows (x64/arm64) packages together and publishes them in
+# one GitHub Release, on demand from the Actions tab. Fork-friendly: no release signing secret
+# is needed.
+#
+# Run workflow -> release-all, pick the channel (rc/stable/nightly) and optionally the RC
+# number. It calls release-linux.yml and release-windows.yml with `publish: false` so both only
+# build and upload artifacts, then publishes every asset here in one release and commits a
+# stable version bump once. Use release-linux or release-windows alone to publish just one
+# platform.
+name: release-all
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        options: [rc, stable, nightly]
+        default: rc
+      number:
+        description: "RC number (empty: next after existing v*-rc.* tags)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      channel: ${{ inputs.channel }}
+      number: ${{ inputs.number }}
+      publish: false
+
+  windows:
+    uses: ./.github/workflows/release-windows.yml
+    with:
+      channel: ${{ inputs.channel }}
+      number: ${{ inputs.number }}
+      publish: false
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # Checkout only for stable: the version commit is pushed back with the artifacts' files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.channel == 'stable' }}
+        with:
+          name: release-linux-stable-patch
+          path: stable-patch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux-x86_64
+          path: artifacts/x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux-aarch64
+          path: artifacts/aarch64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows-x64
+          path: artifacts/windows-x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows-arm64
+          path: artifacts/windows-arm64
+      - name: collect dist and check versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
+          for dir in artifacts/x86_64 artifacts/aarch64 artifacts/windows-x64 artifacts/windows-arm64; do
+            files=("$dir"/*)
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "::error::no files in $dir"
+              exit 1
+            fi
+            cp "${files[@]}" dist/
+          done
+          x86_tar=(dist/arke-*-linux-x86_64.tar.gz)
+          arm_tar=(dist/arke-*-linux-aarch64.tar.gz)
+          if [ "${#x86_tar[@]}" -eq 0 ] || [ "${#arm_tar[@]}" -eq 0 ]; then
+            echo "::error::missing Linux packages in the artifacts"
+            exit 1
+          fi
+          version=${x86_tar[0]#dist/arke-}
+          version=${version%-linux-x86_64.tar.gz}
+          arm_version=${arm_tar[0]#dist/arke-}
+          arm_version=${arm_version%-linux-aarch64.tar.gz}
+          x64=(dist/arke-*.exe)
+          win_version=
+          for f in "${x64[@]}"; do
+            case "$f" in
+              *-setup.exe|*-arm64.exe) continue ;;
+            esac
+            win_version=${f#dist/arke-}
+            win_version=${win_version%.exe}
+            break
+          done
+          win_arm=(dist/arke-*-arm64.exe)
+          win_arm_version=
+          for f in "${win_arm[@]}"; do
+            case "$f" in
+              *-setup.exe) continue ;;
+            esac
+            win_arm_version=${f#dist/arke-}
+            win_arm_version=${win_arm_version%-arm64.exe}
+            break
+          done
+          if [ -z "$win_version" ] || [ "$win_version" != "$version" ] ||
+            [ "$arm_version" != "$version" ] || [ "$win_arm_version" != "$version" ]; then
+            echo "::error::versions differ: linux-x86_64=$version linux-aarch64=$arm_version windows-x64=${win_version:-nothing} windows-arm64=${win_arm_version:-nothing}"
+            exit 1
+          fi
+          for f in "dist/arke-$version-setup.exe" "dist/arke-$version-arm64-setup.exe" \
+            "dist/arke-$version-linux-x86_64.tar.gz" "dist/arke-$version-linux-aarch64.tar.gz" \
+            "dist/arke-$version.md" "dist/THIRD_PARTY_LICENSES.md"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::missing $f in the artifacts"
+              exit 1
+            fi
+          done
+          echo "version: $version"
+          echo "ARKE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARKE_TAG=v$version" >> "$GITHUB_ENV"
+      - name: commit consumed changesets
+        if: ${{ inputs.channel == 'stable' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ ! -s stable-patch/version.patch ]; then
+            echo "no pending changesets were consumed; nothing to commit"
+            exit 0
+          fi
+          git apply --index --whitespace=nowarn stable-patch/version.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): v$ARKE_VERSION"
+          gh auth setup-git
+          git push origin "HEAD:$BRANCH"
+          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          flags=(--title "Arke $ARKE_VERSION")
+          if [ "$CHANNEL" != "stable" ]; then
+            flags+=(--prerelease)
+          fi
+          target="${RELEASE_TARGET:-$GITHUB_SHA}"
+          if gh release view "$ARKE_TAG" >/dev/null 2>&1; then
+            echo "release $ARKE_TAG already exists; uploading all assets"
+            gh release upload "$ARKE_TAG" dist/* --clobber
+          else
+            gh release create "$ARKE_TAG" dist/* "${flags[@]}" \
+              --notes-file "dist/arke-$ARKE_VERSION.md" \
+              --target "$target"
+          fi
+          echo "published $ARKE_TAG"
