@@ -3105,6 +3105,13 @@ impl arke_core::net::NetProbe for SharesProbe {
         );
         Ok(self.0.clone())
     }
+    fn partitions(&self) -> std::io::Result<Vec<arke_core::net::Partition>> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "partitions listed on the UI thread"
+        );
+        Ok(Vec::new())
+    }
 }
 
 /// A window started at `started_at` that restores `session`; `received`: opened on a request that

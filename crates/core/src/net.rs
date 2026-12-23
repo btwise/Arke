@@ -106,9 +106,8 @@ pub trait NetProbe: Send + Sync + 'static {
             "listing network servers",
         ))
     }
-    /// Local partitions, mounted or not, for Linux's computer browser ([`computer_target`]).
-    /// Touches the disk service; call from a background thread. Windows has its shell's drives
-    /// and needs none of this.
+    /// Local drives or partitions for the computer browser ([`computer_target`]). Touches the
+    /// disk service; call from a background thread.
     fn partitions(&self) -> io::Result<Vec<Partition>> {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
@@ -306,8 +305,19 @@ pub fn computer_target(path: &Path) -> Option<ComputerTarget> {
 }
 
 /// The name the desktop gives a user volume: the root and `/data` have their own names, an
-/// unlabelled volume is named by its size, and everything else keeps UDisks' label.
+/// unlabelled volume is named by its size, and everything else keeps UDisks' label. On Windows
+/// the drive letter is shown beside the volume label, like File Explorer's This PC.
 pub fn partition_display_label(part: &Partition) -> String {
+    #[cfg(windows)]
+    {
+        if let Some(letter) = drive_letter(part) {
+            return if part.label.is_empty() {
+                t!("computer.windows_drive", letter = letter).into_owned()
+            } else {
+                format!("{} ({letter}:)", part.label)
+            };
+        }
+    }
     if part.mount_point.as_deref() == Some(Path::new("/")) {
         return t!("computer.system_drive").into_owned();
     }
@@ -324,6 +334,14 @@ pub fn partition_display_label(part: &Partition) -> String {
         format_size(part.total)
     };
     t!("computer.generic_volume", size = size).into_owned()
+}
+
+/// The single drive letter of a Windows partition, from its `computer://<id>` token.
+#[cfg(windows)]
+fn drive_letter(part: &Partition) -> Option<char> {
+    let mut chars = part.id.chars();
+    let letter = chars.next()?;
+    (chars.next().is_none() && letter.is_ascii_alphabetic()).then(|| letter.to_ascii_uppercase())
 }
 
 /// The partitions as folder entries with a drive icon. Each entry's `name` is its path token;

@@ -104,13 +104,11 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
         Site::Archive(place) => return place.folder_above(),
         Site::Disk | Site::Unknown => {}
     }
-    // Linux's virtual computer browser: `computer://` lists the partitions, and each partition
-    // opens its mount point instead of being a folder to list.
-    #[cfg(target_os = "linux")]
+    // The virtual computer browser: `computer://` lists the local drives or partitions, and each
+    // opens its mount point or drive root instead of being a folder to list.
     if crate::net::is_computer_root(path) {
         return None;
     }
-    #[cfg(target_os = "linux")]
     if crate::net::computer_target(path).is_some() {
         return Some(std::path::PathBuf::from(crate::net::COMPUTER_ROOT));
     }
@@ -246,7 +244,6 @@ pub fn breadcrumbs(path: &Path) -> Vec<(String, PathBuf)> {
         Site::Disk | Site::Unknown => {}
     }
     // The computer browser's breadcrumbs: This PC / partition.
-    #[cfg(target_os = "linux")]
     {
         let root = crate::net::is_computer_root(path);
         let partition = (!root)

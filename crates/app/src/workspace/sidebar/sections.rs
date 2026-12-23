@@ -117,15 +117,14 @@ impl Sidebar {
                             .flex()
                             .flex_none()
                             .items_center()
-                            // Linux's This PC and Network headings open a browser, so their
+                            // This PC (and Linux's Network) headings open a browser, so their
                             // chevrons stay visible to show the group can still be collapsed.
-                            .when(
-                                !(collapsed || opens_a_folder_on_linux(section)),
-                                |d| d.invisible().group_hover(id, gpui::Styled::visible),
-                            )
+                            .when(!(collapsed || opens_a_folder(section)), |d| {
+                                d.invisible().group_hover(id, gpui::Styled::visible)
+                            })
                             .child(glyph)
-                            // The heading's click belongs to the section itself on Linux's
-                            // browsers, so the chevron keeps collapsing to itself and takes its
+                            // The heading's click belongs to the section itself for browser
+                            // headings, so the chevron keeps collapsing to itself and takes its
                             // click alone.
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -144,10 +143,10 @@ impl Sidebar {
                 )
             })
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                // Linux has no drive letters, so its This PC and Network headings are places to
-                // open: all partitions, or the network browser's servers and shares. Elsewhere
-                // (and on Windows) a heading's click only collapses or expands its group.
-                if opens_a_folder_on_linux(section) {
+                // This PC's heading opens the drive/partition browser on every system. On Linux
+                // Network's heading opens the network browser too. Other headings only collapse
+                // or expand their group.
+                if opens_a_folder(section) {
                     cx.emit(SidebarEvent::Open {
                         path: std::path::PathBuf::from(folder_of(section)),
                         modifiers: e.modifiers(),
@@ -238,12 +237,14 @@ pub(super) fn section_rule(id: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-/// Linux's two headings that open a whole folder in the view instead of only collapsing a tree.
-fn opens_a_folder_on_linux(section: SidebarSection) -> bool {
-    cfg!(target_os = "linux") && matches!(section, SidebarSection::ThisPc | SidebarSection::Network)
+/// Headings that open a whole folder in the view instead of only collapsing a tree: This PC on
+/// every system, and Network on Linux (Windows gets its Network neighborhood from the shell).
+fn opens_a_folder(section: SidebarSection) -> bool {
+    matches!(section, SidebarSection::ThisPc)
+        || (cfg!(target_os = "linux") && section == SidebarSection::Network)
 }
 
-/// The virtual folder a Linux heading opens (only called for the two above).
+/// The virtual folder such a heading opens (only called for the headings above).
 fn folder_of(section: SidebarSection) -> &'static str {
     match section {
         SidebarSection::ThisPc => arke_core::net::COMPUTER_ROOT,

@@ -87,7 +87,6 @@ impl Explorer {
         match self.display_path() {
             Some(p) => {
                 // The computer browser is a virtual folder with no directory name to borrow.
-                #[cfg(target_os = "linux")]
                 if arke_core::net::is_computer_root(p) {
                     return t!("sidebar.this_pc").into_owned().into();
                 }
@@ -148,7 +147,6 @@ impl Explorer {
         }
         // The computer browser always opens as the desktop's icon grid, whatever the last folder
         // remembered (set before the view is restored for this target).
-        #[cfg(target_os = "linux")]
         if arke_core::net::is_computer_root(&path) && self.view_mode != ViewMode::Icons {
             self.set_view_mode(ViewMode::Icons, cx);
         }
@@ -161,6 +159,18 @@ impl Explorer {
         // Linux's computer browser: `computer://sda2` is a partition to mount, not a folder.
         #[cfg(target_os = "linux")]
         if crate::platform::computer_browse::mount_if_partition(&path, self, cx) {
+            return;
+        }
+        // Windows' computer browser: `computer://C` is a drive letter, not a folder. Open its
+        // root (`C:\`) instead; the drive itself is already mounted.
+        #[cfg(windows)]
+        if let Some(arke_core::net::ComputerTarget::Partition(id)) =
+            arke_core::net::computer_target(&path)
+            && id.len() == 1
+            && id.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        {
+            let root = std::path::PathBuf::from(format!("{}:\\", id.to_ascii_uppercase()));
+            self.navigate_selecting_all(root, kind, select, cx);
             return;
         }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.

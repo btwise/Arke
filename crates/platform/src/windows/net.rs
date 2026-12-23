@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use std::time::Duration;
 
-use arke_core::net::{NetProbe, Reach, Share};
+use arke_core::net::{NetProbe, Partition, Reach, Share};
 use arke_core::wide;
 use windows::Win32::Foundation::{HWND, WIN32_ERROR};
 use windows::Win32::NetworkManagement::WNet::{
@@ -140,6 +140,43 @@ impl NetProbe for WinNetProbe {
             }
             Err(err)
         })
+    }
+
+    /// The local drives of This PC, as `computer://` entries. Uses the same drive enumeration as
+    /// the sidebar (respecting the `NoDrives` policy) and reads labels and space through the
+    /// diagnostics helper, which suppresses "insert a disk" prompts and skips locked BitLocker
+    /// volumes. Background thread: a removable drive may take a moment to answer.
+    fn partitions(&self) -> std::io::Result<Vec<Partition>> {
+        use crate::types::DriveKind;
+        let mask = crate::windows::listed_drives();
+        let parts = crate::windows::diagnostics::drives()
+            .into_iter()
+            .filter(|d| mask & (1 << (d.letter as u8 - b'A')) != 0)
+            .filter(|d| {
+                matches!(
+                    d.kind,
+                    DriveKind::Fixed
+                        | DriveKind::Removable
+                        | DriveKind::VirtualDisk
+                        | DriveKind::RamDisk
+                )
+            })
+            .filter(|d| !d.locked)
+            .filter_map(|d| {
+                let (total, free) = d.space?;
+                Some(Partition {
+                    id: d.letter.to_string(),
+                    device: format!(r"\\.\{}:", d.letter),
+                    label: d.label,
+                    fs_type: d.file_system.unwrap_or_default(),
+                    total,
+                    free: Some(free),
+                    mount_point: Some(PathBuf::from(format!("{}:\\", d.letter))),
+                    mountable: false,
+                })
+            })
+            .collect();
+        Ok(parts)
     }
 }
 

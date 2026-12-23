@@ -43,7 +43,6 @@ use crate::sort::SortSpec;
 /// Request generation; bumped by every navigation so stale results can be dropped.
 pub type Gen = u64;
 
-#[cfg(target_os = "linux")]
 fn unsupported(message: &str) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::Unsupported, message)
 }
@@ -555,9 +554,8 @@ impl Job {
         if let Some(target) = crate::net::network_target(path) {
             return self.network_listing(path, target, network);
         }
-        // Linux's computer browser is another virtual folder: `computer://` lists the local
-        // partitions, mounted or not. Opening a partition is handled by the navigation layer.
-        #[cfg(target_os = "linux")]
+        // The computer browser is another virtual folder: `computer://` lists the local drives
+        // or partitions. Opening one is handled by the navigation layer.
         if crate::net::is_computer_root(path) || crate::net::computer_target(path).is_some() {
             return self.computer_listing(path);
         }
@@ -624,9 +622,8 @@ impl Job {
         }
     }
 
-    /// Lists the local partitions of Linux's `computer://` through the probe. No directory to
+    /// Lists the local drives or partitions of `computer://` through the probe. No directory to
     /// watch, so the returned `true` keeps the listing service from starting one.
-    #[cfg(target_os = "linux")]
     fn computer_listing(&self, path: &Path) -> Option<(Listed, bool)> {
         use crate::net::{ComputerTarget, computer_target, partition_entries};
         let at_root = crate::net::is_computer_root(path);

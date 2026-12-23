@@ -609,6 +609,20 @@ impl Explorer {
             return;
         }
         let services = self.services.clone();
+        // Windows' computer browser uses `computer://C` tokens: show the drive's own properties.
+        #[cfg(windows)]
+        if let [(path, _)] = targets.as_slice()
+            && let Some(arke_core::net::ComputerTarget::Partition(id)) =
+                arke_core::net::computer_target(path)
+            && id.len() == 1
+            && id.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        {
+            let root = std::path::PathBuf::from(format!("{}:\\", id.to_ascii_uppercase()));
+            cx.defer(move |cx| {
+                crate::properties::open(services, vec![(root, true)], cx);
+            });
+            return;
+        }
         #[cfg(target_os = "linux")]
         if let [(path, _)] = targets.as_slice()
             && let Some(arke_core::net::ComputerTarget::Partition(id)) =

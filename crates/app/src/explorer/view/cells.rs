@@ -597,17 +597,9 @@ pub(crate) fn lists_shares(dir: Option<&Path>) -> bool {
     dir.and_then(arke_core::net::share_server).is_some()
 }
 
-/// Whether `dir` is Linux's computer browser, whose tiles are drive cards rather than files.
+/// Whether `dir` is the computer browser, whose tiles are drive cards rather than files.
 pub(crate) fn lists_partitions(dir: Option<&Path>) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        dir.is_some_and(arke_core::net::is_computer_root)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = dir;
-        false
-    }
+    dir.is_some_and(arke_core::net::is_computer_root)
 }
 
 /// Whether a picture `width` by `height` pixels is a system icon, which is asked for at the

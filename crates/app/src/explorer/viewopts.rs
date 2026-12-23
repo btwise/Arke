@@ -279,13 +279,10 @@ impl Explorer {
         let choices = self.view_choices();
         let mark =
             |choice: Choice| self.flyout_mark(choices.iter().position(|c| *c == choice), window);
-        // Linux's computer browser is a fixed icons page: offer no other layout there.
-        #[cfg(target_os = "linux")]
+        // The computer browser is a fixed icons page: offer no other layout there.
         let computer = self
             .display_path()
             .is_some_and(arke_core::net::is_computer_root);
-        #[cfg(not(target_os = "linux"))]
-        let computer = false;
         let mut layouts = crate::components::Segmented::new().into_div();
         if !computer {
             layouts = layouts.child(layout_tile(
