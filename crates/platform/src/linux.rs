@@ -30,6 +30,7 @@ pub mod mount_watch;
 pub mod mounts;
 pub mod net;
 pub mod open_files;
+pub mod open_with_chooser;
 pub mod os_release;
 pub mod partitions;
 pub mod pdf;

@@ -95,6 +95,17 @@ pub(crate) enum Protocol {
     Afp,
 }
 
+impl Protocol {
+    /// The kinds the add dialog offers, in order: all of them where the shell connects to SMB
+    /// shares, else the others (never empty).
+    fn offered(shell: &dyn Shell) -> Vec<Self> {
+        [Self::Smb, Self::Sftp, Self::WebDav, Self::Ftp]
+            .into_iter()
+            .filter(|p| *p != Self::Smb || shell.connects_smb())
+            .collect()
+    }
+}
+
 /// The open list of drive letters.
 struct LetterList {
     /// The option the keyboard is on, the chosen one until a key moves it.
@@ -131,16 +142,18 @@ fn letter_typed(options: &[Option<char>], at: usize, key: &str) -> Option<usize>
         })
 }
 
-/// Choices for the add dialog. FTP, SFTP and WebDAV are built in; Linux adds the GVfs backends
-/// that are actually installed on this machine, so a missing package is never offered.
-fn protocols() -> Vec<Protocol> {
-    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
-    let mut all = vec![
-        Protocol::Smb,
-        Protocol::Sftp,
-        Protocol::WebDav,
-        Protocol::Ftp,
-    ];
+/// Choices for the add dialog. The built-in kinds follow what the shell can connect to (SMB only
+/// where `connects_smb` holds); Linux adds the GVfs backends that are actually installed on this
+/// machine, so a missing package is never offered.
+fn protocols(shell: &dyn Shell) -> Vec<Protocol> {
+    with_linux_backends(Protocol::offered(shell))
+}
+
+/// Adds the GVfs backends actually installed on this Linux machine to `all`, so a missing package
+/// is never offered. On other platforms `all` is returned unchanged.
+fn with_linux_backends(
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))] mut all: Vec<Protocol>,
+) -> Vec<Protocol> {
     #[cfg(target_os = "linux")]
     {
         let schemes = arke_platform::linux::net::available_mount_schemes();
@@ -287,7 +300,9 @@ impl NetDialog {
             NetDialogKind::Map { letters } => letters.last().copied(),
             _ => None,
         };
-        let mut protocol = Protocol::Smb;
+        // The first kind of location that can be added here: a shared folder only where the shell
+        // connects to those (#1791).
+        let mut protocol = protocols(shell.as_ref())[0];
         let mut use_key = false;
         if let NetDialogKind::RemoteLogin { url, key_file: key } = &kind
             && let Some(url) = RemoteUrl::from_path(url)
@@ -314,7 +329,8 @@ impl NetDialog {
         // is known), mapping focuses the folder.
         let first = match &kind {
             NetDialogKind::Login { .. } => user.focus_handle(cx),
-            NetDialogKind::Map { .. } => folder.focus_handle(cx),
+            NetDialogKind::Map { .. } if protocol == Protocol::Smb => folder.focus_handle(cx),
+            NetDialogKind::Map { .. } => host.focus_handle(cx),
             NetDialogKind::RemoteLogin { .. } if user.read(cx).text().is_empty() => {
                 user.focus_handle(cx)
             }
@@ -365,6 +381,9 @@ impl NetDialog {
             InputEvent::Confirm => self.submit(cx),
             InputEvent::Cancel => self.cancel(cx),
             InputEvent::Changed => {
+                if input == &self.host {
+                    self.take_password_from_host(cx);
+                }
                 // Another server or account: a pending host key no longer applies.
                 if (input == &self.host || input == &self.port) && self.pending_key.take().is_some()
                 {
@@ -386,6 +405,21 @@ impl NetDialog {
         // The window keeps it a moment to fade out (`Workspace::on_net_dialog`).
         self.leaving = true;
         cx.emit(NetDialogEvent::Closed);
+    }
+
+    /// An address with a password in it (`ftp://user:password@host:port/dir`, #2151), as the path
+    /// bar takes one (`arke_core::remote::split_password`): the password moves to the masked
+    /// Password field and the Server field keeps `user@host:port/dir`, so it is never on view,
+    /// nor in the Server field's Undo (`set_text` starts that over).
+    fn take_password_from_host(&mut self, cx: &mut Context<Self>) {
+        let text = self.host.read(cx).text().to_owned();
+        let Some((address, password)) = arke_core::remote::split_password(&text) else {
+            return;
+        };
+        self.host
+            .update(cx, |input, cx| input.set_text(address, cx));
+        self.password
+            .update(cx, |input, cx| input.set_text(password, cx));
     }
 
     fn clear_password(&mut self, cx: &mut Context<Self>) {
@@ -607,6 +641,8 @@ impl NetDialog {
         reason = "one flow: host key, plain-http consent, sign-in and the folder check in order"
     )]
     fn submit_remote(&mut self, cx: &mut Context<Self>) {
+        // Whatever got a password into the Server field without a change event.
+        self.take_password_from_host(cx);
         let url = match self.remote_url(cx) {
             Ok(url) => url,
             Err(why) => {
@@ -753,6 +789,12 @@ impl NetDialog {
     #[cfg(test)]
     pub(crate) fn remote_url_for_test(&self, cx: &App) -> Result<RemoteUrl, String> {
         self.remote_url(cx)
+    }
+
+    /// What the Password field holds, for tests (the field itself is masked).
+    #[cfg(test)]
+    pub(crate) fn password_for_test(&self, cx: &App) -> String {
+        self.password.read(cx).text().to_owned()
     }
 }
 
@@ -982,7 +1024,7 @@ impl NetDialog {
     }
 
     fn render_protocols(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let all = protocols();
+        let all = protocols(self.shell.as_ref());
         let selected = all.iter().position(|p| *p == self.protocol);
         let for_group = all.clone();
         chip_group(
@@ -1675,7 +1717,12 @@ mod target_tests {
         }
         use super::Protocol;
         let schemes = arke_platform::linux::net::available_mount_schemes();
-        let all = super::protocols();
+        let all = super::with_linux_backends(vec![
+            Protocol::Smb,
+            Protocol::Sftp,
+            Protocol::WebDav,
+            Protocol::Ftp,
+        ]);
         // FTP, SFTP and WebDAV are built in now; NFS and AFP come from GVfs when installed.
         assert_eq!(
             &all[..4],
