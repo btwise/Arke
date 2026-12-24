@@ -676,6 +676,12 @@ impl Explorer {
         };
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
+                // Windows' computer browser shows the shell's own drive icon (like File
+                // Explorer); Linux keeps the desktop's hard disk picture drawn by the card.
+                #[cfg(windows)]
+                if lists_partitions(Some(dir.as_path())) {
+                    return MediaKey::drive_icon(&e.name, icon_px);
+                }
                 let key = if let Some(leads_to) = shortcuts.get(&ix) {
                     leads_to.clone()
                 } else if allowed {
@@ -878,9 +884,28 @@ impl Explorer {
         self.render_tile_rows(rows, row_h, focused, cx)
     }
 
-    /// The desktop's own hard disk picture for a volume in the computer browser.
-    fn partition_drive_visual(size: gpui::Pixels) -> AnyElement {
-        crate::assets::drive_hd(size)
+    /// The drive picture for a volume in the computer browser: Windows draws the shell's own icon
+    /// of the drive root, Linux the desktop's hard disk picture.
+    fn partition_drive_visual(
+        size: gpui::Pixels,
+        #[cfg_attr(not(windows), allow(unused_variables))] system_icon: Option<Arc<RenderImage>>,
+    ) -> AnyElement {
+        #[cfg(windows)]
+        {
+            if let Some(icon) = system_icon {
+                return gpui::img(icon)
+                    .size(size)
+                    .flex_none()
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .into_any_element();
+            }
+            // Until the shell's icon arrives, show Arke's own drive icon rather than Linux's.
+            crate::assets::tinted(Icon::Drive, size, theme::text_muted())
+        }
+        #[cfg(not(windows))]
+        {
+            crate::assets::drive_hd(size)
+        }
     }
 
     /// A tile's name (two lines at most), or its rename box: the whole name on as many lines as
@@ -1046,6 +1071,16 @@ impl Explorer {
         let names = names_in(&entries, start..end);
         let flash = self.copy_flash_flags(&names, cx);
         let images = self.media_for(&entries, start..end, true, cx);
+        // Windows' computer browser draws the shell's own drive icon from the media cache.
+        // `marks` takes `images` by value, so keep the loaded pictures first.
+        let drive_icons: Vec<Option<Arc<RenderImage>>> = if cfg!(windows) {
+            images
+                .iter()
+                .map(|p| p.as_ref().map(|p| Arc::clone(&p.image)))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let tile = self.tile();
         let marks = self.marks(&entries, &names, start..end, images, tile.icon, cx);
         let cursor = self.cursor;
@@ -1101,7 +1136,10 @@ impl Explorer {
                             .gap(theme::s_12())
                             .px(theme::s_8())
                             .map(|d| decor.dress(d))
-                            .child(Self::partition_drive_visual(tile.icon))
+                            .child(Self::partition_drive_visual(
+                                tile.icon,
+                                drive_icons.get(k).and_then(|icon| icon.clone()),
+                            ))
                             .child(
                                 div()
                                     .flex_1()

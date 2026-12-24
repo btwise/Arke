@@ -91,11 +91,11 @@ if ! command -v "$nfpm" >/dev/null 2>&1; then
     echo "bundle.sh: (nFPM not found: no .deb, .rpm or Arch package)"
     exit 0
 fi
-# The oldest glibc the program itself asks for (the release build in AlmaLinux 9 wants 2.34, a
-# build on an older system less). Debian's dependency follows the binary, not the build host.
+# The oldest glibc the program itself asks for (the release build in Ubuntu 20.04 wants 2.30,
+# a build on an older system less). Debian's dependency follows the binary, not the build host.
 glibc=$(objdump -T "$program" 2>/dev/null | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' \
     | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
-[ -n "$glibc" ] || glibc=2.34
+[ -n "$glibc" ] || glibc=2.31
 
 for packager in deb rpm archlinux; do
     package_version=$version

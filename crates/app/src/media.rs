@@ -662,6 +662,24 @@ impl MediaKey {
         Self::at(dir.join(&*entry.name), entry, thumbnail_px)
     }
 
+    /// The Windows shell's own icon of a drive letter (`C` -> `C:\`), for the computer browser's
+    /// drive cards. Reads no file: `shell.file_icon` asks Windows for the icon of the drive root,
+    /// so the card shows the same picture as File Explorer and the sidebar's This PC tree.
+    #[cfg(windows)]
+    pub(crate) fn drive_icon(letter: &str, px: u32) -> Option<Self> {
+        let mut chars = letter.chars();
+        let (Some(letter), None) = (chars.next(), chars.next()) else {
+            return None;
+        };
+        letter.is_ascii_alphabetic().then(|| Self {
+            path: PathBuf::from(format!("{}:\\", letter.to_ascii_uppercase())),
+            modified: None,
+            size: 0,
+            kind: MediaKind::SystemIcon,
+            px,
+        })
+    }
+
     /// Key for the file at `path` (whose listing entry is `entry`).
     pub(crate) fn at(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
         if entry.is_dir_like() {

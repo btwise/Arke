@@ -1,8 +1,7 @@
 #!/bin/sh
-# Installs what a Linux release build needs, as root. The release builds in an AlmaLinux 9
-# container: its C library (glibc 2.34) is the oldest of the systems Arke supports
-# (packaging/linux/README.md), and a program built against it runs on all the newer ones.
-# Debian and Ubuntu work too, for building on your own machine.
+# Installs what a Linux release build needs, as root. Our release builds in an Ubuntu 20.04
+# container (glibc 2.31), so a program built there runs on Kylin V10 SP1 and other glibc 2.31+
+# systems. Debian, Ubuntu and AlmaLinux all work for building on your own machine.
 #
 # The libraries are GPUI's (X11, Wayland, fonts, Vulkan); the program links to xcb, xkbcommon and
 # xkbcommon-x11 and loads Wayland's and Vulkan's when it runs (nfpm.yaml's depends). bundle.sh

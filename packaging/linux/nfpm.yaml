@@ -6,7 +6,7 @@
 #   ARKE_NFPM_ARCH   amd64 or arm64
 #   ARKE_APP_DIR     the arke.app folder going into the tarball
 #   ARKE_PACKAGING   this folder
-#   ARKE_DEB_LIBC    the oldest glibc the program needs, from bundle.sh (2.34 for release builds)
+#   ARKE_DEB_LIBC    the oldest glibc the program needs, from bundle.sh (2.30 for release builds)
 #
 # /usr/share/arke/packaged-by tells Arke a package manager installed it, so it never replaces the
 # program itself and points at the package manager instead (update.rs, `package_manager`).

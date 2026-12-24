@@ -250,6 +250,13 @@ impl Explorer {
     }
 
     fn apply_folder_view(&mut self, target: &Path, cx: &mut Context<Self>) {
+        // The computer browser is a fixed desktop-style icon grid: never restore a remembered or
+        // inherited view for it, whatever the folder being left showed. `set_view_mode` here is
+        // safe because `display` still names the folder being left, and the target view is Icons.
+        if arke_core::net::is_computer_root(target) {
+            self.set_view_mode(ViewMode::Icons, cx);
+            return;
+        }
         if !self.folder_view.enabled {
             return;
         }

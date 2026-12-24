@@ -26,7 +26,7 @@
 # Packages land in dist/ (dist-fast/ with --fast). Works on Debian/Ubuntu/Kylin (apt), Fedora/
 # RHEL/AlmaLinux/Rocky (dnf), Arch (pacman) and openSUSE (zypper); a missing package manager
 # or library stops with the list of what to install. For release builds that must run on the
-# oldest supported systems build on glibc 2.30+ (the release workflow uses AlmaLinux 9).
+# oldest supported systems build on glibc 2.30+ (our release workflow uses Ubuntu 20.04).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
