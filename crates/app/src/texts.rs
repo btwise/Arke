@@ -84,6 +84,11 @@ fn shown(texts: &[&'static str], at: usize) -> Option<&'static str> {
     has(at)
 }
 
+/// Whether `key` is one of the interface texts.
+pub(crate) fn has_key(key: &str) -> bool {
+    places().contains_key(key)
+}
+
 /// The texts of `locale`; `None` for a language Arke doesn't have.
 fn language(locale: &str) -> Option<&'static [&'static str]> {
     static TABLES: [OnceLock<Vec<&'static str>>; LANGUAGES.len()] =

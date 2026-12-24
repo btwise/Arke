@@ -46,6 +46,19 @@ actions!(net_dialog, [NetDialogCancel]);
 
 const CONTEXT: &str = "NetDialog";
 
+/// Text of a network-dialog field that has a Linux wording (`net.<key>_linux`) in place of the
+/// shared `net.<key>` (a URI instead of a UNC path, the desktop keyring instead of Windows, ...).
+/// Both the dialog and its tests call this so they look up the same key on every platform.
+pub(crate) fn net_text(key: &str) -> String {
+    let linux = format!("net.{key}_linux");
+    let chosen = if cfg!(target_os = "linux") && crate::texts::has_key(&linux) {
+        linux
+    } else {
+        format!("net.{key}")
+    };
+    t!(chosen.as_str()).into_owned()
+}
+
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", NetDialogCancel, Some(CONTEXT))]);
 }
@@ -557,12 +570,7 @@ impl NetDialog {
             return;
         }
         let Some(share) = self.target(cx) else {
-            let message = if cfg!(target_os = "linux") {
-                t!("net.need_folder_linux").into_owned()
-            } else {
-                t!("net.need_folder").into_owned()
-            };
-            self.error = Some(message.into());
+            self.error = Some(net_text("need_folder").into());
             cx.notify();
             return;
         };
@@ -1006,17 +1014,11 @@ impl NetDialog {
                 t!("net.map_ok").into_owned(),
             ),
             NetDialogKind::Map { .. } => (
-                if cfg!(target_os = "linux") {
-                    t!("net.add_title_linux").into_owned()
-                } else {
-                    t!("net.add_title").into_owned()
-                },
+                net_text("add_title"),
                 if self.protocol == Protocol::Nfs {
-                    t!("net.nfs_intro_linux").into_owned()
-                } else if cfg!(target_os = "linux") {
-                    t!("net.map_intro_linux").into_owned()
+                    net_text("nfs_intro")
                 } else {
-                    t!("net.map_intro").into_owned()
+                    net_text("map_intro")
                 },
                 t!("net.map_ok").into_owned(),
             ),
@@ -1295,13 +1297,8 @@ impl NetDialog {
             .flex_col()
             .gap(theme::s_12())
             .when(is_map, |d| {
-                let folder_label = if cfg!(target_os = "linux") {
-                    t!("net.folder_linux").into_owned()
-                } else {
-                    t!("net.folder").into_owned()
-                };
                 let d = d
-                    .child(label(folder_label))
+                    .child(label(net_text("folder")))
                     .child(field(&self.folder, window, cx));
                 if has_drive_letters {
                     d.child(label(t!("net.letter").into_owned()))
@@ -1312,11 +1309,7 @@ impl NetDialog {
             })
             .when(needs_credentials(self.protocol), |d| {
                 let user_label = if is_map {
-                    if cfg!(target_os = "linux") {
-                        t!("net.user_optional_linux").into_owned()
-                    } else {
-                        t!("net.user_optional").into_owned()
-                    }
+                    net_text("user_optional")
                 } else {
                     t!("net.user").into_owned()
                 };
@@ -1648,15 +1641,7 @@ impl Render for NetDialog {
             })
             .when(needs_credentials(self.protocol), move |d| {
                 d.child(
-                    Checkbox::new(
-                        "net-remember",
-                        if cfg!(target_os = "linux") {
-                            t!("net.remember_linux").into_owned()
-                        } else {
-                            t!("net.remember").into_owned()
-                        },
-                        remember,
-                    )
+                    Checkbox::new("net-remember", net_text("remember"), remember)
                     .key_stop()
                     .on_toggle(move |want, _, cx| {
                         let _ = this.update(cx, |this, cx| {

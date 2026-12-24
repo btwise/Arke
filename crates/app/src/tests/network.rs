@@ -2,6 +2,7 @@
 
 use super::screen::{Node, Screen};
 use super::*;
+use crate::net_dialog::net_text;
 
 /// The control labelled `name` in the open dialog.
 fn in_dialog<'a>(screen: &'a Screen, name: &str) -> Option<Node<'a>> {
@@ -144,21 +145,9 @@ fn network_drive_dialog_connects_in_the_background(cx: &mut TestAppContext) {
     );
     // The field's label and the "enter a folder" error have Linux wording (a URI, no drive
     // letters); the form and the connection itself are the same.
-    let folder_label = if cfg!(target_os = "linux") {
-        t!("net.folder_linux").into_owned()
-    } else {
-        t!("net.folder").into_owned()
-    };
-    let need_folder = if cfg!(target_os = "linux") {
-        t!("net.need_folder_linux").into_owned()
-    } else {
-        t!("net.need_folder").into_owned()
-    };
-    let user_label = if cfg!(target_os = "linux") {
-        t!("net.user_optional_linux").into_owned()
-    } else {
-        t!("net.user_optional").into_owned()
-    };
+    let folder_label = net_text("folder");
+    let need_folder = net_text("need_folder");
+    let user_label = net_text("user_optional");
     let fill = |cx: &mut VisualTestContext, folder: &str, user: &str, password: &str| {
         type_in(cx, &folder_label, folder);
         type_in(cx, &user_label, user);
@@ -325,7 +314,7 @@ fn the_drive_letter_is_chosen_in_a_dropdown(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), ("W:".to_owned(), false));
 
     // It is the letter asked for.
-    type_in(cx, &t!("net.folder"), r"\\nas\media");
+    type_in(cx, &net_text("folder"), r"\\nas\media");
     cx.simulate_keystrokes("enter");
     let deadline = Instant::now() + Duration::from_secs(20);
     while ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some() {
@@ -363,7 +352,7 @@ fn a_share_without_a_letter_becomes_a_network_location(cx: &mut TestAppContext) 
         });
     });
     cx.run_until_parked();
-    type_in(cx, &t!("net.folder"), r"\\nas\media");
+    type_in(cx, &net_text("folder"), r"\\nas\media");
     cx.simulate_keystrokes("enter");
     let deadline = Instant::now() + Duration::from_secs(20);
     while ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some() {
@@ -402,10 +391,10 @@ fn a_login_windows_would_not_remember_still_connects(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    type_in(cx, &t!("net.folder"), r"\\nas\media");
-    type_in(cx, &t!("net.user_optional"), "bob");
+    type_in(cx, &net_text("folder"), r"\\nas\media");
+    type_in(cx, &net_text("user_optional"), "bob");
     type_in(cx, &t!("net.password"), "unsaved");
-    press(cx, &t!("net.remember"));
+    press(cx, &net_text("remember"));
     cx.simulate_keystrokes("enter");
     let deadline = Instant::now() + Duration::from_secs(20);
     while ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some() {
