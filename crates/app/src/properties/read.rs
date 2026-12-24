@@ -125,7 +125,8 @@ pub(super) fn read_items(
 
 /// The big picture at the top: a photo or a frame of a video where there is one, else the icon
 /// Windows has for the item. A cloud file that is not on this device is never opened for it
-/// (`can_thumbnail` and `wants_system_icon` leave those out), so it gets the kind icon.
+/// (`can_thumbnail` and `wants_system_icon` leave those out); on Windows it still gets its type's
+/// registered icon, which reads no file, and elsewhere Arke's kind icon.
 fn hero_of(services: &Services, row: &Row) -> (Option<Arc<RenderImage>>, bool, Option<PhotoMeta>) {
     let entry = &row.entry;
     if can_thumbnail(entry)
@@ -162,7 +163,16 @@ fn hero_of(services: &Services, row: &Row) -> (Option<Arc<RenderImage>>, bool, O
     } else if wants_type_icon(entry) {
         services.shell.type_icon(entry.extension(), 0)
     } else {
-        None
+        // Windows: the system's own icon for the type, as the file list shows it, before
+        // falling back to Arke's drawn kind icon when nothing is registered.
+        #[cfg(windows)]
+        {
+            services.shell.type_icon(entry.extension(), 0)
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
     };
     (thumb.and_then(crate::media::to_render_image), false, None)
 }

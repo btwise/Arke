@@ -752,30 +752,58 @@ impl MediaKey {
         // icon loader, which leaves the type's icon when it names none.
         // An icon file shows the picture in it where thumbnails are (#1377), else its icon.
         let icon_file_thumbnail = thumbnail_px.is_some() && entry.extension() == "ico";
-        let (kind, px) = if (wants_system_icon(entry) && !icon_file_thumbnail)
-            || wants_url_icon(entry)
-        {
-            (MediaKind::SystemIcon, 0)
-        } else if can_video_thumbnail(entry)
-            || can_audio_thumbnail(entry)
-            || maybe_transport_stream(entry)
-            || can_office_thumbnail(entry)
-            || can_oversized_thumbnail(entry)
-            || can_shell_image_thumbnail(entry)
-            || ((can_thumbnail(entry) || can_pdf_thumbnail(entry)) && asks_windows(&path, entry))
-        {
-            // Made by Windows in the thumbnail host. A `.ts` file is a video only if its first
-            // bytes say so, which the loader reads (D703): TypeScript keeps its icon. An Office
-            // document without a thumbnail from Windows keeps its icon too, and so does a HEIC
-            // picture when no provider for it is installed (#1392).
-            (MediaKind::Video, thumbnail_px?)
-        } else if can_pdf_thumbnail(entry) {
-            (MediaKind::Pdf, thumbnail_px?)
+        if (wants_system_icon(entry) && !icon_file_thumbnail) || wants_url_icon(entry) {
+            return Some(Self {
+                path,
+                modified: entry.modified,
+                size: entry.size,
+                kind: MediaKind::SystemIcon,
+                px: 0,
+            });
+        }
+        // Windows: prefer the system's own icon for the type, as File Explorer does, over Arke's
+        // drawn icon. By extension only (no file read), so network shares and cloud placeholders
+        // get it too; where Windows has no icon for the type, `type_icon` returns none and the
+        // view falls back to Arke's own drawing. Thumbnails, when asked for and available, still
+        // win.
+        #[cfg(windows)]
+        let system_type_icon = || {
+            (!entry.extension().is_empty())
+                .then(|| Self::of_type(entry.extension(), MediaKind::SystemIcon, 0))
+        };
+        let (kind, px) = if let Some(thumbnail_px) = thumbnail_px {
+            if can_video_thumbnail(entry)
+                || can_audio_thumbnail(entry)
+                || maybe_transport_stream(entry)
+                || can_office_thumbnail(entry)
+                || can_oversized_thumbnail(entry)
+                || can_shell_image_thumbnail(entry)
+                || ((can_thumbnail(entry) || can_pdf_thumbnail(entry))
+                    && asks_windows(&path, entry))
+            {
+                // Made by Windows in the thumbnail host. A `.ts` file is a video only if its first
+                // bytes say so, which the loader reads (D703): TypeScript keeps its icon. An Office
+                // document without a thumbnail from Windows keeps its icon too, and so does a HEIC
+                // picture when no provider for it is installed (#1392).
+                (MediaKind::Video, thumbnail_px)
+            } else if can_pdf_thumbnail(entry) {
+                (MediaKind::Pdf, thumbnail_px)
+            } else if can_thumbnail(entry) {
+                (MediaKind::Thumbnail, thumbnail_px)
+            } else {
+                #[cfg(windows)]
+                if let Some(key) = system_type_icon() {
+                    return Some(key);
+                }
+                return None;
+            }
         } else {
-            (
-                MediaKind::Thumbnail,
-                thumbnail_px.filter(|_| can_thumbnail(entry))?,
-            )
+            // No thumbnails asked for (Details view): only system icons.
+            #[cfg(windows)]
+            if let Some(key) = system_type_icon() {
+                return Some(key);
+            }
+            return None;
         };
         Some(Self {
             path,
@@ -3342,11 +3370,21 @@ mod shell_fallback_tests {
         MediaKey::for_entry(Path::new(r"C:\pics"), &entry, thumbnails).map(|key| key.kind)
     }
 
+    /// With no thumbnail to show, Windows uses the system's icon for the type, other platforms
+    /// fall back to the view's own kind icon.
+    fn without_thumbnail() -> Option<MediaKind> {
+        cfg!(windows).then_some(MediaKind::SystemIcon)
+    }
+
     #[test]
     fn pictures_arke_cant_decode_ask_windows() {
         for name in ["a.heic", "b.HEIF", "c.avif"] {
             assert_eq!(route(name, 1000, 0, true), Some(MediaKind::Video), "{name}");
-            assert_eq!(route(name, 1000, 0, false), None, "{name}: no thumbnails");
+            assert_eq!(
+                route(name, 1000, 0, false),
+                without_thumbnail(),
+                "{name}: no thumbnails"
+            );
         }
     }
 
@@ -3359,7 +3397,10 @@ mod shell_fallback_tests {
                 route("a.heic", 1000, attributes, true),
                 Some(MediaKind::Cloud)
             );
-            assert_eq!(route("a.heic", 1000, attributes, false), None);
+            assert_eq!(
+                route("a.heic", 1000, attributes, false),
+                without_thumbnail()
+            );
         }
     }
 
@@ -3382,7 +3423,8 @@ mod shell_fallback_tests {
 
     #[test]
     fn an_archive_waits_for_a_registered_provider() {
-        // No lookup has answered yet in a test, so no provider is known.
-        assert_eq!(route("comic.zip", 1000, 0, true), None);
+        // No lookup has answered yet in a test, so no provider is known. Windows shows the
+        // system's icon for the type meanwhile, other platforms Arke's own.
+        assert_eq!(route("comic.zip", 1000, 0, true), without_thumbnail());
     }
 }
