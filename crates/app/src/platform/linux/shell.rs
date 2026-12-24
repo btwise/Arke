@@ -1298,6 +1298,12 @@ impl Shell for SystemShell {
         ))
     }
 
+    /// Linux mounts SMB shares through GVfs (see `net_connect`), so the add dialog offers SMB
+    /// and `smb://` / `\\server\share` typed in the path bar is mounted rather than refused.
+    fn connects_smb(&self) -> bool {
+        true
+    }
+
     /// Mounts an SMB/SFTP/WebDAV share the Linux desktop way (GVfs over D-Bus), with no drive
     /// letter. Background thread; the password is used for this one call only.
     fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<Option<u32>, ShellError> {

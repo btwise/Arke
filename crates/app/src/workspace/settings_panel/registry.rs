@@ -853,7 +853,7 @@ pub(super) static ROWS: &[Row] = &[
         words: |s| Field::words(s),
     })),
     Row::new(
-        (P::Browsing, G::Clicking, 95),
+        (P::Browsing, G::Clicking, 105),
         "hover-info-opacity",
         "settings.hover_info_opacity",
         files::hover_info_opacity,

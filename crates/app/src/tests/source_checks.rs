@@ -281,6 +281,8 @@ const STAYS_LOCAL: &[&str] = &[
     // A row of the network dialog's chips read as one radio group, one Tab stop whose arrows
     // pick (#795): the chips are the dialog's own, and the settings' radio group draws tiles.
     "net_dialog.rs chip_group",
+    // The hover card's field chips: an a11y toggle each, in the settings panel's own row.
+    "workspace/settings_panel/files.rs field_chips",
     // The open menu's rows as a screen reader is told them, never drawn: the menu draws its
     // rows with MenuRow in its own window.
     "workspace/sidebar/menu.rs told_menu_rows",
@@ -1269,7 +1271,15 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "clipboard ownership check; never drawn",
     ),
     (
+        "assets.rs DRIVE_HD",
+        "the desktop's disk picture, decoded once; never changes",
+    ),
+    (
         "prefs.rs FULL_DATES",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs HOVER_INFO",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
@@ -1694,6 +1704,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "file_icons.rs Drawn",
         "type icons already drawn, filled in as a view draws; the same look always gives the \
          same picture",
+    ),
+    (
+        "file_icons.rs Themed",
+        "Linux desktop icon theme cache, filled on demand; the same key always gives the same \
+         picture",
     ),
     (
         "drive_check.rs State",
