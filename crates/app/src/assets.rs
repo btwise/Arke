@@ -2,20 +2,22 @@
 //! list does (`explorer::kind_icon`).
 
 use std::path::Path;
+#[cfg(not(windows))]
 use std::sync::{Arc, LazyLock};
 
 use arke_core::archive_path::ArchivePath;
 use arke_core::file_look::Look;
 use arke_core::filetype::{FileKind, kind_for_extension};
 pub(crate) use arke_ui::assets::{Assets, Icon, RING_TRACK, ring_arc};
-use gpui::{
-    AnyElement, Hsla, Image, ImageFormat, IntoElement, ParentElement, Pixels, Styled, div, img, svg,
-};
+use gpui::{AnyElement, Hsla, IntoElement, ParentElement, Pixels, Styled, div, svg};
+#[cfg(not(windows))]
+use gpui::{Image, ImageFormat, img};
 
 use crate::theme;
 
 /// The desktop's own local hard disk picture, for volume cards in Linux's computer browser
 /// (UKUI icon theme's 256 px `drive-harddisk-solidstate.png`, GPL-3.0; see NOTICE).
+#[cfg(not(windows))]
 static DRIVE_HD: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
@@ -24,6 +26,7 @@ static DRIVE_HD: LazyLock<Arc<Image>> = LazyLock::new(|| {
 });
 
 /// The drive picture drawn at `size`.
+#[cfg(not(windows))]
 pub(crate) fn drive_hd(size: Pixels) -> AnyElement {
     img(DRIVE_HD.clone())
         .size(size)
