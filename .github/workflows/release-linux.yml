@@ -74,6 +74,8 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update && apt-get install -y --no-install-recommends git ca-certificates
           update-ca-certificates
+          # The workspace is owned by the host runner while git runs as root in the container.
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -107,12 +109,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The checkout action writes its safe.directory entry into a temporary HOME that is
-          # deleted when the step ends. Inside the container the workspace is owned by the
-          # host runner, so git needs the exception per command (git -c) here.
-          git -c safe.directory="$GITHUB_WORKSPACE" add -A -- Cargo.toml Cargo.lock CHANGELOG.md \
+          # Inside the container the workspace is owned by the host runner's user while git runs
+          # as root. checkout's safe.directory entry lives in a temporary HOME that is gone by
+          # now, and Ubuntu 20.04's backported git 2.25.1 ignores `-c safe.directory`, so put the
+          # exception in this step's global config instead.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$(pwd -P)"
+          git add -A -- Cargo.toml Cargo.lock CHANGELOG.md \
             CHANGELOG.zh-CN.md CHANGELOG.zh-TW.md .changeset crates/app/assets/whats_new
-          git -c safe.directory="$GITHUB_WORKSPACE" diff --cached --binary HEAD > version.patch
+          git diff --cached --binary HEAD > version.patch
           echo "version patch: $(wc -c < version.patch) bytes"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ inputs.channel == 'stable' }}
@@ -140,6 +145,8 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive
           apt-get update && apt-get install -y --no-install-recommends git ca-certificates
           update-ca-certificates
+          # The workspace is owned by the host runner while git runs as root in the container.
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
