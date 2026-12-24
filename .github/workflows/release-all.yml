@@ -145,13 +145,48 @@ jobs:
             echo "no pending changesets were consumed; nothing to commit"
             exit 0
           fi
-          git apply --index --whitespace=nowarn stable-patch/version.patch
+          gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The branch may have moved while the packages were building. Push the bump onto its
+          # current tip instead of failing, and if another release run already committed this
+          # version, publish from that commit instead of pushing the same bump again.
+          remote_version() {
+            git show "origin/$BRANCH:Cargo.toml" 2>/dev/null |
+              sed -n 's/^version = "\(.*\)"/\1/p' | head -n 1
+          }
+          pending_changesets() {
+            git ls-tree --name-only "origin/$BRANCH:.changeset" 2>/dev/null |
+              grep -E '\.md$' | grep -v 'README\.md$' || true
+          }
+          already_bumped() {
+            [ "$(remote_version)" = "$ARKE_VERSION" ] && [ -z "$(pending_changesets)" ]
+          }
+          publish_from_remote() {
+            echo "origin/$BRANCH already carries v$ARKE_VERSION; publishing from it"
+            echo "RELEASE_TARGET=$(git rev-parse "origin/$BRANCH")" >> "$GITHUB_ENV"
+            exit 0
+          }
+          git fetch origin "$BRANCH"
+          if already_bumped; then publish_from_remote; fi
+          git apply --index --whitespace=nowarn stable-patch/version.patch
           git commit -m "chore(release): v$ARKE_VERSION"
-          gh auth setup-git
-          git push origin "HEAD:$BRANCH"
-          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          for attempt in 1 2 3; do
+            if already_bumped; then publish_from_remote; fi
+            if ! git rebase "origin/$BRANCH"; then
+              git rebase --abort || true
+              echo "::error::origin/$BRANCH moved and the version bump no longer applies cleanly; re-run the release"
+              exit 1
+            fi
+            if git push origin "HEAD:$BRANCH"; then
+              echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); fetching origin/$BRANCH again"
+            git fetch origin "$BRANCH"
+          done
+          echo "::error::could not push the version bump to $BRANCH"
+          exit 1
       - name: publish GitHub release
         shell: bash
         env:

@@ -15,9 +15,11 @@
 # - stable consumes pending changesets with `cargo xtask version` during the builds. The
 #   publish job commits the version bump (Cargo.toml, the changelogs, removed changesets) back
 #   to the dispatched branch and tags the release at that commit, so the source stays in step
-#   with the published version. It needs `contents: write`; if the branch is protected and
-#   rejects the push, the job stops before publishing. With no pending changesets, stable
-#   packages the current Cargo.toml version as is.
+#   with the published version. It needs `contents: write`; if the branch moved while the
+#   packages were building, the bump is rebased onto its new tip (or, when another run
+#   already committed the same version, that commit is published from), and a branch that
+#   still rejects the push stops the job before publishing. With no pending changesets,
+#   stable packages the current Cargo.toml version as is.
 # - No .minisig signatures (those need MINISIGN_SECRET_KEY, Arke's own update key). Packages
 #   install normally; Arke's self-updater refuses unsigned releases.
 # - Builds run in AlmaLinux 9 (glibc 2.34 baseline), like release.yml.
@@ -35,6 +37,10 @@ on:
         description: "RC number (empty: next after existing v*-rc.* tags)"
         required: false
         default: ""
+      publish:
+        description: "Publish the release (uncheck to only build and upload artifacts)"
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       channel:
@@ -162,7 +168,10 @@ jobs:
 
   publish:
     needs: [build-linux-x86_64, build-linux-aarch64]
-    if: ${{ github.event_name == 'workflow_dispatch' || inputs.publish }}
+    # Only `inputs.publish`: inside a reusable workflow `github.event_name` is still the
+    # caller's event (`workflow_dispatch`), so testing it would run this job for release-all
+    # too. The workflow_dispatch input above defaults to true, so a direct run still publishes.
+    if: ${{ inputs.publish }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -226,13 +235,48 @@ jobs:
             echo "no pending changesets were consumed; nothing to commit"
             exit 0
           fi
-          git apply --index --whitespace=nowarn stable-patch/version.patch
+          gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The branch may have moved while the packages were building. Push the bump onto its
+          # current tip instead of failing, and if another release run already committed this
+          # version, publish from that commit instead of pushing the same bump again.
+          remote_version() {
+            git show "origin/$BRANCH:Cargo.toml" 2>/dev/null |
+              sed -n 's/^version = "\(.*\)"/\1/p' | head -n 1
+          }
+          pending_changesets() {
+            git ls-tree --name-only "origin/$BRANCH:.changeset" 2>/dev/null |
+              grep -E '\.md$' | grep -v 'README\.md$' || true
+          }
+          already_bumped() {
+            [ "$(remote_version)" = "$ARKE_VERSION" ] && [ -z "$(pending_changesets)" ]
+          }
+          publish_from_remote() {
+            echo "origin/$BRANCH already carries v$ARKE_VERSION; publishing from it"
+            echo "RELEASE_TARGET=$(git rev-parse "origin/$BRANCH")" >> "$GITHUB_ENV"
+            exit 0
+          }
+          git fetch origin "$BRANCH"
+          if already_bumped; then publish_from_remote; fi
+          git apply --index --whitespace=nowarn stable-patch/version.patch
           git commit -m "chore(release): v$ARKE_VERSION"
-          gh auth setup-git
-          git push origin "HEAD:$BRANCH"
-          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          for attempt in 1 2 3; do
+            if already_bumped; then publish_from_remote; fi
+            if ! git rebase "origin/$BRANCH"; then
+              git rebase --abort || true
+              echo "::error::origin/$BRANCH moved and the version bump no longer applies cleanly; re-run the release"
+              exit 1
+            fi
+            if git push origin "HEAD:$BRANCH"; then
+              echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); fetching origin/$BRANCH again"
+            git fetch origin "$BRANCH"
+          done
+          echo "::error::could not push the version bump to $BRANCH"
+          exit 1
       - name: publish GitHub release
         shell: bash
         env:
